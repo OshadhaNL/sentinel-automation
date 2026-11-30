@@ -63,7 +63,7 @@ class TransactionPage:
         )
 
         self.search_input = page.locator(
-            'input[placeholder="Search by ID, property, type, status…"]'
+            'input[placeholder^="Search by ID, property, type, status"]'
         )
         self.search_button = page.locator("button.search-btn")
         self.search_icon = self.search_button.locator("i.fa-search")
@@ -252,9 +252,8 @@ class TransactionPage:
             )
 
             if cell.count() and cell.first.is_visible():
-                cell.first.locator(
-                    ".ant-picker-cell-inner"
-                ).click(force=True)
+                expect(cell.first).not_to_have_class(re.compile(r"\bant-picker-cell-disabled\b"))
+                cell.first.click()
                 return
 
             year_button = popup.locator(
@@ -310,10 +309,19 @@ class TransactionPage:
             'input[placeholder="Select date and time"]'
         )
 
-        control.click()
-        self.select_calendar_date(iso_date)
-
-        expect(control).not_to_have_value("")
+        expected = date.fromisoformat(iso_date).strftime("%d-%m-%Y")
+        for attempt in range(2):
+            if control.input_value() == expected:
+                return
+            if not self.calendar_popup().is_visible():
+                control.click()
+            self.select_calendar_date(iso_date)
+            try:
+                expect(control).to_have_value(expected, timeout=5000)
+                return
+            except AssertionError:
+                if attempt == 1:
+                    raise
 
     # --------------------------------------------------
     # Table
@@ -734,6 +742,16 @@ class TransactionPage:
             timeout=10000
         )
 
+    @staticmethod
+    def safe_error_summary(response):
+        try:
+            body = response.json()
+            if isinstance(body, dict):
+                return {key: str(body[key])[:500] for key in ("statusCode", "message", "translateKey", "error") if key in body}
+        except Exception:
+            pass
+        return {"status": response.status, "message": "No readable JSON error"}
+
     def submit_modal(self):
         """Submit and report actual validation / network failures if the modal stays open."""
         modal = self.active_modal
@@ -742,20 +760,25 @@ class TransactionPage:
         responses = []
         def capture(response):
             if response.request.method in ("POST", "PUT", "PATCH"):
-                responses.append((response.status, response.url))
+                responses.append(response)
         self.page.on("response", capture)
         try:
+            is_edit = self.edit_modal.is_visible()
             button.click()
             try:
+                expect(self.page.get_by_text("Transaction updated successfully" if is_edit else "Transaction created successfully", exact=True)).to_be_visible(timeout=30000)
                 expect(modal).to_be_hidden(timeout=30000)
             except AssertionError as exc:
+                if not modal.is_visible():
+                    raise AssertionError(f"Modal closed without expected success message; responses={[(r.status, r.url) for r in responses]!r}") from exc
                 errors = self.form_errors()
                 details = {
                     "validation_errors": errors,
                     "invalid_fields": modal.locator(
                         "[aria-invalid='true'], .ant-form-item-has-error"
                     ).count(),
-                    "write_responses": responses,
+                    "write_responses": [(r.status, r.url) for r in responses],
+                    "transaction_error_bodies": [self.safe_error_summary(r) for r in responses if r.status >= 400 and "/api/v1/transactions" in r.url],
                     "modal_text": modal.inner_text()[:1500],
                     "seller_tags": self.party_tags("seller").all_inner_texts(),
                     "buyer_tags": self.party_tags("buyer").all_inner_texts(),
@@ -904,16 +927,12 @@ class TransactionPage:
 
     def selected_option(self, field_id):
         dropdown = self.dropdown_for(field_id)
-        selected = dropdown.locator(
-            ".ant-select-selection-item"
-        )
-
+        selected = dropdown.locator(".ant-select-selection-item")
         if selected.count():
-            return selected.first.inner_text().strip()
-
-        return dropdown.locator(
-            ".ant-select-selector"
-        ).inner_text().strip()
+            return (selected.first.get_attribute("title") or selected.first.inner_text()).strip()
+        if field_id == "property":
+            return self.input_for(field_id).input_value().strip()
+        return dropdown.locator(".ant-select-selector").inner_text().strip()
 
     def fill_transaction_details(
         self,
@@ -925,7 +944,7 @@ class TransactionPage:
         deposit=None,
         transaction_date=None,
     ):
-        self.fill_field("property", address)
+        self.select_new_property(address)
         self.select_option("propertyType", property_type)
         self.select_option("paymentMethod", payment_method)
         self.select_currency(currency)
@@ -1185,31 +1204,31 @@ class TransactionPage:
         ).all_text_contents() if s.strip()]
 
     def select_first_party_for_test(self, role, exclude_names=()):
-        """Select a real, distinct client and confirm the correct role in the details grid."""
         self.require_party_enabled(role)
         dropdown = self.party_dropdown(role)
-        before = self.party_tags(role).count()
-        dropdown.locator(".ant-select-selector").click()
-        options = self.page.locator(
-            ".ant-select-dropdown:visible "
-            ".ant-select-item-option:not(.ant-select-item-option-disabled)"
-        )
+        tags = self.party_tags(role)
+        before = tags.count()
+        excluded = {n.strip().casefold() for n in exclude_names}
+        excluded.update(n.strip().casefold() for n in tags.all_inner_texts())
+        search = dropdown.get_by_role("combobox")
+        search.click()
+        options = self.visible_options().filter(visible=True)
         expect(options.first).to_be_visible(timeout=20000)
-        excluded = {name.strip().casefold() for name in exclude_names}
-        candidates = [name.strip() for name in options.all_inner_texts()]
-        selected_index = next(
-            (i for i, name in enumerate(candidates)
-             if name and name.casefold() not in excluded), None
-        )
-        assert selected_index is not None, (
-            f"No distinct selectable {role} client. "
-            f"Excluded={sorted(excluded)!r}; options={candidates!r}. "
-            "Provide a second disposable client with the appropriate role."
-        )
-        name = candidates[selected_index]
-        options.nth(selected_index).click()
-        expect(self.party_tags(role)).to_have_count(before + 1, timeout=15000)
-        expect(self.party_tags(role).last).to_contain_text(name, timeout=15000)
+        candidates = options.evaluate_all("""els => els.filter(e =>
+            !e.classList.contains('ant-select-item-option-disabled') &&
+            !e.classList.contains('ant-select-item-option-selected') &&
+            e.getAttribute('aria-selected') !== 'true').map(e =>
+            (e.getAttribute('title') || e.innerText).trim())""")
+        name = next((n for n in candidates if n and n.casefold() not in excluded), None)
+        assert name, f"No distinct {role} candidate: {candidates!r}"
+        search.fill(name)
+        option = self.visible_options().filter(has_text=re.compile(r"^\s*" + re.escape(name) + r"\s*$")).filter(visible=True)
+        expect(option).to_have_count(1, timeout=15000)
+        expect(option).not_to_have_class(re.compile(r"ant-select-item-option-(disabled|selected)"))
+        option.click()
+        expect(tags).to_have_count(before + 1, timeout=15000)
+        expect(tags.filter(has_text=name)).to_be_visible(timeout=15000)
+        search.press("Escape")
         self.verify_party_details_for_test(role, name)
         return name
 
@@ -1253,3 +1272,19 @@ class TransactionPage:
         return dict(id=record['id'], address=address,
                     seller=seller, buyer=buyer,
                     date=chosen_date, record=record)
+
+    def select_new_property(self, address):
+        self.dropdown_for("property").click()
+        self.input_for("property").fill(address)
+        option = self.visible_options().filter(has_text=re.compile(r'^\s*Add ["“]' + re.escape(address) + r'["”]\s*$'))
+        expect(option).to_be_visible(timeout=20000)
+        option.click()
+        expect(self.dropdown_for("property").locator(".ant-select-selection-item")).to_have_text(address)
+
+    def assert_rejected(self, message):
+        modal = self.active_modal
+        modal.locator("button.modal-z-primary-btn").click()
+        expect(self.page.get_by_text(message, exact=True)).to_be_visible(timeout=15000)
+        expect(modal).to_be_visible()
+        expect(self.page.get_by_text("Transaction created successfully", exact=True)).to_be_hidden()
+        expect(self.page.get_by_text("Transaction updated successfully", exact=True)).to_be_hidden()

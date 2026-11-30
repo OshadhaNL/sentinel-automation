@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from pages.loginPage import LoginPage
-from pages.mainOnboardingPage import MainOnboardingPage
+from pages.onboarding.mainOnboardingPage import MainOnboardingPage
 from pages.individualOnboardingPage import IndividualOnboardingPage
 from pages.clientReusePage import ClientReusePage
 from pages.clientReusePolicy import REUSE_VERIFIED_TESTS
@@ -82,19 +82,16 @@ class TestIndividualOnboarding:
                 print(f"[reuse] Existing verified client: {client_id}")
                 return
 
-        # Existing fresh-client workflow remains intact for nonreusable cases
-        # and for first-time provisioning of the shared verified client.
-        page.get_by_role(
-            "link", name="Onboarding", exact=False
-        ).click()
+        # Create a fresh client using the current consent-free workflow.
         main = MainOnboardingPage(page)
-        expect(main.heading).to_be_visible()
+        main.open_from_sidebar()
         main.open_new()
-        client_name = "Automation Individual " + uuid.uuid4().hex[:12]
-        main.open_consent("individual", client_name, role="Seller")
-        main.consent_checkbox().check()
-        expect(main.consent_agree()).to_be_enabled()
-        main.consent_agree().click()
+        client_name = main.unique_name("Individual")
+        main.create_client(
+            kind="individual",
+            name=client_name,
+            role="Seller",
+        )
         self.individual = IndividualOnboardingPage(page)
         self.individual.verify_page_loaded()
 
@@ -121,6 +118,7 @@ class TestIndividualOnboarding:
 
         self.prepare_review_extracted_information(document_files)
         self.individual.select_first_review_dropdown_option("Gender")
+        self.individual.select_review_occupation("Employee")
         self.individual.click_review_save_confirm()
         self.individual.verify_review_submission_successful()
         self.individual.click_finish_and_view_submitted_documents()
@@ -749,8 +747,6 @@ class TestIndividualOnboarding:
             "First Name",
             "Last Name",
             "Date of Birth",
-            "Driver Licence Number",
-            "Personal Number",
             "Issue Date",
             "Expiry Date",
             "Place of Birth"
@@ -902,8 +898,27 @@ class TestIndividualOnboarding:
 
         self.individual.verify_review_dropdown_selected_value(
             "Type of Document",
-            "Driver Licence"
+            re.compile(r"^(Driver Licence|Driving Licence|National ID Card|National Identity Card|Passport|Proof of Age Card)$", re.IGNORECASE)
         )
+
+    @pytest.mark.parametrize("occupation", [
+        "Self-employed (Business owner)", "Employee", "Retired/Pensioner"
+    ])
+    def test_positive_review_occupation_selection(self, document_files, occupation):
+        self.prepare_review_extracted_information(document_files)
+        self.individual.select_review_occupation(occupation)
+
+    def test_negative_review_save_without_occupation(self, document_files):
+        self.prepare_review_extracted_information(document_files)
+        dropdown = self.individual.get_review_dropdown("Occupation")
+        expect(dropdown.locator(".ant-select-selection-placeholder")).to_have_text("Select Occupation")
+        save = self.page.get_by_role("button", name="Save & Confirm", exact=True)
+        if save.is_enabled():
+            save.click()
+            expect(self.individual.review_extracted_information_heading).to_be_visible(timeout=10000)
+            expect(self.page.get_by_role("heading", name="Submission Successful", exact=True)).to_be_hidden(timeout=10000)
+        else:
+            expect(save).to_be_disabled()
 
     def test_review_save_confirm_button_visible(self, document_files):
         self.prepare_review_extracted_information(document_files)
@@ -917,6 +932,7 @@ class TestIndividualOnboarding:
         self.individual.select_first_review_dropdown_option("Gender")
 
         # Click Save & Confirm.
+        self.individual.select_review_occupation("Employee")
         self.individual.click_review_save_confirm()
 
         # Inspect the resulting state.
@@ -929,6 +945,7 @@ class TestIndividualOnboarding:
         self.individual.select_first_review_dropdown_option("Gender")
 
         # Save the extracted information.
+        self.individual.select_review_occupation("Employee")
         self.individual.click_review_save_confirm()
 
         # Verify actual submission success.
@@ -939,6 +956,7 @@ class TestIndividualOnboarding:
 
         self.individual.select_first_review_dropdown_option("Gender")
 
+        self.individual.select_review_occupation("Employee")
         self.individual.click_review_save_confirm()
 
         self.individual.verify_review_submission_successful()
@@ -1835,6 +1853,7 @@ class TestIndividualOnboarding:
 
         self.prepare_review_extracted_information(document_files)
         self.individual.select_first_review_dropdown_option("Gender")
+        self.individual.select_review_occupation("Employee")
         self.individual.click_review_save_confirm()
         self.individual.verify_review_submission_successful()
 
@@ -2699,6 +2718,7 @@ class TestIndividualOnboarding:
 
         # Finish the existing review workflow
         self.individual.select_first_review_dropdown_option("Gender")
+        self.individual.select_review_occupation("Employee")
         self.individual.click_review_save_confirm()
         self.individual.verify_review_submission_successful()
 

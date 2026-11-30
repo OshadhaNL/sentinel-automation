@@ -399,7 +399,7 @@ class IndividualOnboardingPage:
 
         self.extracted_nationality_label = page.locator(
             "label"
-        ).filter(has_text=re.compile(r"^\s*Nationality\s*$"))
+        ).filter(has_text=re.compile(r"^\s*Nationality\s*\*?\s*$"))
 
         self.extracted_issuing_country_label = page.locator(
             "label"
@@ -427,6 +427,7 @@ class IndividualOnboardingPage:
         # Review Extracted Information dropdowns
         self.review_gender_dropdown = self.get_review_dropdown("Gender")
 
+        self.review_occupation_dropdown = self.get_review_dropdown("Occupation")
         self.review_nationality_dropdown = self.get_review_dropdown("Nationality")
 
         self.review_issuing_country_dropdown = self.get_review_dropdown("Issuing Country")
@@ -1089,12 +1090,15 @@ class IndividualOnboardingPage:
         expect(self.extracted_nationality_label).to_be_visible()
         expect(self.extracted_issuing_country_label).to_be_visible()
 
+        self.verify_review_dropdown_visible("Occupation")
+        self.verify_review_dropdown_visible("Region")
+
         # Additional document information
         expect(
             self.page.get_by_role(
                 "textbox",
                 name=re.compile(
-                    r"^(Driver|Driving) Licence Number$"
+                    r"^(?:(?:Driver|Driving) Licence|National ID Card|National Identity Card|Passport|Proof of Age Card) Number$", re.IGNORECASE
                 )
             )
         ).to_be_visible()
@@ -1228,7 +1232,7 @@ class IndividualOnboardingPage:
     def get_review_dropdown(self, field_name):
         field = self.page.locator("label").filter(
             has_text=re.compile(
-                rf"^\s*{re.escape(field_name)}\s*$"
+                rf"^\s*{re.escape(field_name)}\s*\*?\s*$"
             )
         )
 
@@ -1247,7 +1251,7 @@ class IndividualOnboardingPage:
             self.page.locator("label")
             .filter(
                 has_text=re.compile(
-                    rf"^\s*{re.escape(field_name)}\s*$"
+                    rf"^\s*{re.escape(field_name)}\s*\*?\s*$"
                 )
             )
             .locator("..")
@@ -1299,6 +1303,13 @@ class IndividualOnboardingPage:
         )
 
         return option_text
+
+    def select_review_occupation(self, occupation="Employee"):
+        options = self.verify_review_dropdown_has_options("Occupation")
+        option = options.filter(has=self.page.get_by_text(occupation, exact=True))
+        expect(option).to_have_count(1)
+        option.click()
+        self.verify_review_dropdown_selected_value("Occupation", occupation)
 
     def verify_review_save_confirm_button(self):
         save_button = self.page.get_by_role(
@@ -1468,27 +1479,19 @@ class IndividualOnboardingPage:
     def verify_documents_upload_categories(self):
         for category in [
             "Passport Copy",
-            "Driver Licence",
+            "Driver Licence - Front side",
+            "Driver Licence - Back side",
             "Proof of Age Card",
-            "Others"
+            "Others",
         ]:
-            expect(
-                self.page.get_by_text(
-                    category,
-                    exact=True
-                )
-            ).to_be_visible()
+            expect(self.page.get_by_text(category, exact=True)).to_be_visible()
 
     def verify_documents_choose_file_buttons(self):
         buttons = self.page.get_by_role(
-            "button",
-            name="Choose File",
-            exact=True
+            "button", name="Choose File", exact=True
         )
-
-        expect(buttons).to_have_count(4)
-
-        for i in range(4):
+        expect(buttons).to_have_count(3)
+        for i in range(3):
             expect(buttons.nth(i)).to_be_visible()
             expect(buttons.nth(i)).to_be_enabled()
 

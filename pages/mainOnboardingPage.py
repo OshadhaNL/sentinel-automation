@@ -14,6 +14,7 @@ ROLES = [
     "Trustee",
     "Beneficial Owner",
     "Solicitor / Power of Attorney",
+    "Other",
 ]
 
 CONSENT_ITEMS = [
