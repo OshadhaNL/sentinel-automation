@@ -34,8 +34,8 @@ FINAL_REMINDER_CONTENT = (
 )
 
 FIRST_REMINDER_SECONDS = 60
-FINAL_REMINDER_SECONDS = 120
-EXPIRY_SECONDS = 180
+FINAL_REMINDER_SECONDS = 180
+EXPIRY_SECONDS = 300
 
 # Allow for background scheduler and email delivery delays.
 REMINDER_TOLERANCE_SECONDS = 120
@@ -144,7 +144,6 @@ def wait_for_reminder_count(
 def verify_reminder_email(
     mail_page,
     index,
-    expected_content,
     client_name,
     origin
 ):
@@ -166,16 +165,16 @@ def verify_reminder_email(
 
         for frame in mail_page.frames:
 
-            content = frame.get_by_text(
-                expected_content,
-                exact=True
-            )
-
-            if not content.is_visible():
-
+            body = frame.locator("body")
+            if not body.is_visible():
                 continue
-
-            expect(content).to_be_visible()
+            body_text = " ".join(body.inner_text().split())
+            kind = next((kind for kind, phrase in (
+                ("first", FIRST_REMINDER_CONTENT),
+                ("final", FINAL_REMINDER_CONTENT),
+            ) if phrase.casefold() in body_text.casefold()), None)
+            if kind is None:
+                continue
 
             expect(
                 frame.get_by_text(
@@ -204,9 +203,9 @@ def verify_reminder_email(
                 ).first
             ).to_be_visible()
 
-            print("Reminder email content verified.")
+            print(f"{kind.capitalize()} reminder email content verified.")
 
-            return
+            return kind
 
         mail_page.wait_for_timeout(500)
 
@@ -259,10 +258,18 @@ class TestConfigInvitationE2E:
         config = invitation_config
 
         # -------------------------------------------------
-        # 1. Configure three-minute validity
+        # 1. Configure five-minute validity
         # -------------------------------------------------
 
-        settings = config.three_minute_settings()
+        settings = {
+            "unit": "Minutes",
+            "value": "5",
+            "enabled": True,
+            "reminders": [
+                {"unit": "Minutes", "value": "1"},
+                {"unit": "Minutes", "value": "3"},
+            ],
+        }
 
         config.apply_invitation_settings(settings)
 
@@ -273,7 +280,7 @@ class TestConfigInvitationE2E:
         config.assert_invitation_settings(settings)
 
         expect(config.current_validity).to_have_text(
-            "Currently: 3 minutes"
+            "Currently: 5 minutes"
         )
 
         print("Temporary invitation settings verified.")
@@ -414,32 +421,7 @@ class TestConfigInvitationE2E:
                 expected_seconds=FIRST_REMINDER_SECONDS
             )
 
-            # Mailinator displays newest messages first.
-            # The oldest reminder is the first reminder.
-
-            reminder_messages = mail_page.get_by_text(
-                REMINDER_SUBJECT,
-                exact=True
-            ).filter(visible=True)
-
-            first_index = reminder_messages.count() - 1
-
-            verify_reminder_email(
-                mail_page=mail_page,
-                index=first_index,
-                expected_content=FIRST_REMINDER_CONTENT,
-                client_name=client_name,
-                origin=origin
-            )
-
-            print("First reminder verified successfully.")
-
-            # -------------------------------------------------
-            # 7. Wait for final reminder
-            # -------------------------------------------------
-
-            mailinator.open_inbox(email)
-
+            # Wait for both emails, then classify by body, not position.
             wait_for_reminder_count(
                 mail_page=mail_page,
                 count=2,
@@ -447,22 +429,22 @@ class TestConfigInvitationE2E:
                 expected_seconds=FINAL_REMINDER_SECONDS
             )
 
-            expect(
-                mail_page.get_by_text(
-                    REMINDER_SUBJECT,
-                    exact=True
-                ).filter(visible=True)
-            ).to_have_count(2)
-
-            verify_reminder_email(
-                mail_page=mail_page,
-                index=0,
-                expected_content=FINAL_REMINDER_CONTENT,
-                client_name=client_name,
-                origin=origin
+            kinds = []
+            for index in range(2):
+                mailinator.open_inbox(email)
+                expect(mail_page.get_by_text(
+                    REMINDER_SUBJECT, exact=True
+                ).filter(visible=True)).to_have_count(2)
+                kinds.append(verify_reminder_email(
+                    mail_page=mail_page,
+                    index=index,
+                    client_name=client_name,
+                    origin=origin
+                ))
+            assert sorted(kinds) == ["final", "first"], (
+                f"Expected one first and one final reminder; got {kinds}"
             )
-
-            print("Final reminder verified successfully.")
+            print("Both distinct reminder types verified successfully.")
 
             # -------------------------------------------------
             # 8. Wait until invitation expiry
@@ -480,18 +462,72 @@ class TestConfigInvitationE2E:
             wait_until(mail_page, expiry_deadline)
 
             # -------------------------------------------------
-            # 9. Reopen original invitation in fresh context
+            # 9. Click the first reminder email link after expiry
             # -------------------------------------------------
 
-            client_context = browser.new_context()
+            # Locate the first reminder by content, not inbox order.
+            for index in range(2):
+                mailinator.open_inbox(email)
+                expect(mail_page.get_by_text(
+                    REMINDER_SUBJECT, exact=True
+                ).filter(visible=True)).to_have_count(2)
+                kind = verify_reminder_email(
+                    mail_page, index, client_name, origin
+                )
+                if kind == "first":
+                    break
+            else:
+                raise AssertionError("First reminder email not found.")
 
-            expired_page = client_context.new_page()
+            login_link = None
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                for frame in mail_page.frames:
+                    body = frame.locator("body")
+                    if not body.is_visible():
+                        continue
+                    text = " ".join(body.inner_text().split())
+                    if FIRST_REMINDER_CONTENT.casefold() not in text.casefold():
+                        continue
+                    link = frame.get_by_role(
+                        "link", name="Temporary Login Link", exact=True
+                    )
+                    if link.is_visible():
+                        login_link = link
+                        break
+                if login_link is not None:
+                    break
+                mail_page.wait_for_timeout(500)
 
-            expired_page.goto(
-                href,
-                wait_until="domcontentloaded",
-                timeout=90000
+            assert login_link is not None, "Reminder login link not found."
+            validate_invitation_url(login_link.get_attribute("href"), origin)
+            print("Clicking Temporary Login Link inside first reminder email...")
+
+            # Track context pages directly: no event handler is necessary.
+            existing_pages = list(mail_context.pages)
+            login_link.click(timeout=30000)
+            deadline = time.monotonic() + 60
+            expired_page = None
+            allowed = urlsplit(origin)
+            while time.monotonic() < deadline:
+                live_pages = [p for p in mail_context.pages if not p.is_closed()]
+                candidates = [p for p in live_pages if p not in existing_pages or p == mail_page]
+                for candidate in candidates:
+                    target = urlsplit(candidate.url)
+                    if (target.scheme == "https"
+                            and target.netloc == allowed.netloc
+                            and target.path == "/nolimit/invite"):
+                        expired_page = candidate
+                        break
+                if expired_page is not None:
+                    break
+                assert live_pages, "All email browser pages closed."
+                live_pages[0].wait_for_timeout(500)
+
+            assert expired_page is not None, (
+                "Reminder link click did not open the QA invitation page."
             )
+            expired_page.wait_for_load_state("domcontentloaded", timeout=60000)
 
             assert_expired_invitation(expired_page)
 
@@ -501,12 +537,10 @@ class TestConfigInvitationE2E:
             )
 
         finally:
+            try:
+                if client_context is not None:
+                    client_context.close()
+            finally:
+                mail_context.close()
 
-            if client_context is not None:
-
-                client_context.close()
-
-            mail_context.close()
-
-        # invitation_config fixture restores the original
-        # invitation settings even when the test fails.
+        # invitation_config fixture restores the original settings.

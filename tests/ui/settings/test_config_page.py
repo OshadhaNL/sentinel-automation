@@ -416,20 +416,32 @@ class TestConfigReminders:
     def test_positive_select_reminder_unit(
         self, config_write, unit
     ):
-
         try:
+            settings = {
+                "unit": "Months",
+                "value": "12",
+                "enabled": True,
+                "reminders": [
+                    {"unit": "Minutes", "value": "1"}
+                ]
+            }
 
-            config_write.apply_invitation_settings(
-                config_write.three_minute_settings()
-            )
+            config_write.apply_invitation_settings(settings)
 
             config_write.select_unit(
                 config_write.reminder_select(0),
                 unit
             )
 
-        finally:
+            expect(
+                config_write.reminder_select(0).locator(
+                    ".ant-select-selection-item"
+                )
+            ).to_have_text(unit)
 
+            print(f"Reminder unit verified: {unit}")
+
+        finally:
             config_write.reload()
 
     def test_positive_add_third_reminder(
