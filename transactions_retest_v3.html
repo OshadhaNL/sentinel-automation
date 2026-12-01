@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <title id="head-title">transactions_retest_v3.html</title>
+      <style type="text/css">body {
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  /* do not increase min-width as some may use split screens */
+  min-width: 800px;
+  color: #999;
+}
+
+h1 {
+  font-size: 24px;
+  color: black;
+}
+
+h2 {
+  font-size: 16px;
+  color: black;
+}
+
+p {
+  color: black;
+}
+
+a {
+  color: #999;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+/******************************
+ * SUMMARY INFORMATION
+ ******************************/
+#environment td {
+  padding: 5px;
+  border: 1px solid #e6e6e6;
+  vertical-align: top;
+}
+#environment tr:nth-child(odd) {
+  background-color: #f6f6f6;
+}
+#environment ul {
+  margin: 0;
+  padding: 0 20px;
+}
+
+/******************************
+ * TEST RESULT COLORS
+ ******************************/
+span.passed,
+.passed .col-result {
+  color: green;
+}
+
+span.skipped,
+span.xfailed,
+span.rerun,
+.skipped .col-result,
+.xfailed .col-result,
+.rerun .col-result {
+  color: orange;
+}
+
+span.error,
+span.failed,
+span.xpassed,
+.error .col-result,
+.failed .col-result,
+.xpassed .col-result {
+  color: red;
+}
+
+.col-links__extra {
+  margin-right: 3px;
+}
+
+/******************************
+ * RESULTS TABLE
+ *
+ * 1. Table Layout
+ * 2. Extra
+ * 3. Sorting items
+ *
+ ******************************/
+/*------------------
+ * 1. Table Layout
+ *------------------*/
+#results-table {
+  border: 1px solid #e6e6e6;
+  color: #999;
+  font-size: 12px;
+  width: 100%;
+}
+#results-table th,
+#results-table td {
+  padding: 5px;
+  border: 1px solid #e6e6e6;
+  text-align: left;
+}
+#results-table th {
+  font-weight: bold;
+}
+
+/*------------------
+ * 2. Extra
+ *------------------*/
+.logwrapper {
+  max-height: 230px;
+  overflow-y: scroll;
+  background-color: #e6e6e6;
+}
+.logwrapper.expanded {
+  max-height: none;
+}
+.logwrapper.expanded .logexpander:after {
+  content: "collapse [-]";
+}
+.logwrapper .logexpander {
+  z-index: 1;
+  position: sticky;
+  top: 10px;
+  width: max-content;
+  border: 1px solid;
+  border-radius: 3px;
+  padding: 5px 7px;
+  margin: 10px 0 10px calc(100% - 80px);
+  cursor: pointer;
+  background-color: #e6e6e6;
+}
+.logwrapper .logexpander:after {
+  content: "expand [+]";
+}
+.logwrapper .logexpander:hover {
+  color: #000;
+  border-color: #000;
+}
+.logwrapper .log {
+  min-height: 40px;
+  position: relative;
+  top: -50px;
+  height: calc(100% + 50px);
+  border: 1px solid #e6e6e6;
+  color: black;
+  display: block;
+  font-family: "Courier New", Courier, monospace;
+  padding: 5px;
+  padding-right: 80px;
+  white-space: pre-wrap;
+}
+
+div.media {
+  border: 1px solid #e6e6e6;
+  float: right;
+  height: 240px;
+  margin: 0 5px;
+  overflow: hidden;
+  width: 320px;
+}
+
+.media-container {
+  display: grid;
+  grid-template-columns: 25px auto 25px;
+  align-items: center;
+  flex: 1 1;
+  overflow: hidden;
+  height: 200px;
+}
+
+.media-container--fullscreen {
+  grid-template-columns: 0px auto 0px;
+}
+
+.media-container__nav--right,
+.media-container__nav--left {
+  text-align: center;
+  cursor: pointer;
+}
+
+.media-container__viewport {
+  cursor: pointer;
+  text-align: center;
+  height: inherit;
+}
+.media-container__viewport img,
+.media-container__viewport video {
+  object-fit: cover;
+  width: 100%;
+  max-height: 100%;
+}
+
+.media__name,
+.media__counter {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-around;
+  flex: 0 0 25px;
+  align-items: center;
+}
+
+.collapsible td:not(.col-links) {
+  cursor: pointer;
+}
+.collapsible td:not(.col-links):hover::after {
+  color: #bbb;
+  font-style: italic;
+  cursor: pointer;
+}
+
+.col-result {
+  width: 130px;
+}
+.col-result:hover::after {
+  content: " (hide details)";
+}
+
+.col-result.collapsed:hover::after {
+  content: " (show details)";
+}
+
+#environment-header h2:hover::after {
+  content: " (hide details)";
+  color: #bbb;
+  font-style: italic;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+#environment-header.collapsed h2:hover::after {
+  content: " (show details)";
+  color: #bbb;
+  font-style: italic;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+/*------------------
+ * 3. Sorting items
+ *------------------*/
+.sortable {
+  cursor: pointer;
+}
+.sortable.desc:after {
+  content: " ";
+  position: relative;
+  left: 5px;
+  bottom: -12.5px;
+  border: 10px solid #4caf50;
+  border-bottom: 0;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+.sortable.asc:after {
+  content: " ";
+  position: relative;
+  left: 5px;
+  bottom: 12.5px;
+  border: 10px solid #4caf50;
+  border-top: 0;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+.hidden, .summary__reload__button.hidden {
+  display: none;
+}
+
+.summary__data {
+  flex: 0 0 550px;
+}
+.summary__reload {
+  flex: 1 1;
+  display: flex;
+  justify-content: center;
+}
+.summary__reload__button {
+  flex: 0 0 300px;
+  display: flex;
+  color: white;
+  font-weight: bold;
+  background-color: #4caf50;
+  text-align: center;
+  justify-content: center;
+  align-items: center;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.summary__reload__button:hover {
+  background-color: #46a049;
+}
+.summary__spacer {
+  flex: 0 0 550px;
+}
+
+.controls {
+  display: flex;
+  justify-content: space-between;
+}
+
+.filters,
+.collapse {
+  display: flex;
+  align-items: center;
+}
+.filters button,
+.collapse button {
+  color: #999;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.filters button:hover,
+.collapse button:hover {
+  color: #ccc;
+}
+
+.filter__label {
+  margin-right: 10px;
+}
+
+      </style>
+    
+  </head>
+  <body>
+    <h1 id="title">transactions_retest_v3.html</h1>
+    <p>Report generated on 29-Nov-2026 at 17:08:44 by <a href="https://pypi.python.org/pypi/pytest-html">pytest-html</a>
+        v4.2.0</p>
+    <div id="environment-header">
+      <h2>Environment</h2>
+    </div>
+    <table id="environment"></table>
+    <!-- TEMPLATES -->
+      <template id="template_environment_row">
+      <tr>
+        <td></td>
+        <td></td>
+      </tr>
+    </template>
+    <template id="template_results-table__body--empty">
+      <tbody class="results-table-row">
+        <tr id="not-found-message">
+          <td colspan="4">No results found. Check the filters.</td>
+        </tr>
+      </tbody>
+    </template>
+    <template id="template_results-table__tbody">
+      <tbody class="results-table-row">
+        <tr class="collapsible">
+        </tr>
+        <tr class="extras-row">
+          <td class="extra" colspan="4">
+            <div class="extraHTML"></div>
+            <div class="media">
+              <div class="media-container">
+                  <div class="media-container__nav--left">&lt;</div>
+                  <div class="media-container__viewport">
+                    <img src="" />
+                    <video controls>
+                      <source src="" type="video/mp4">
+                    </video>
+                  </div>
+                  <div class="media-container__nav--right">&gt;</div>
+                </div>
+                <div class="media__name"></div>
+                <div class="media__counter"></div>
+            </div>
+            <div class="logwrapper">
+              <div class="logexpander"></div>
+              <div class="log"></div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </template>
+    <!-- END TEMPLATES -->
+    <div class="summary">
+      <div class="summary__data">
+        <h2>Summary</h2>
+        <div class="additional-summary prefix">
+        </div>
+        <p class="run-count">8 tests took 00:06:23.</p>
+        <p class="filter">(Un)check the boxes to filter the results.</p>
+        <div class="summary__reload">
+          <div class="summary__reload__button hidden" onclick="location.reload()">
+            <div>There are still tests running. <br />Reload this page to get the latest results!</div>
+          </div>
+        </div>
+        <div class="summary__spacer"></div>
+        <div class="controls">
+          <div class="filters">
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="failed" >
+            <span class="failed">5 Failed,</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="passed" >
+            <span class="passed">3 Passed,</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="skipped" disabled>
+            <span class="skipped">0 Skipped,</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="xfailed" disabled>
+            <span class="xfailed">0 Expected failures,</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="xpassed" disabled>
+            <span class="xpassed">0 Unexpected passes,</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="error" disabled>
+            <span class="error">0 Errors,</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="rerun" disabled>
+            <span class="rerun">0 Reruns</span>
+            <input checked="true" class="filter" name="filter_checkbox" type="checkbox" data-test-result="retried" disabled>
+            <span class="retried">0 Retried,</span>
+          </div>
+          <div class="collapse">
+            <button id="show_all_details">Show all details</button>&nbsp;/&nbsp;<button id="hide_all_details">Hide all details</button>
+          </div>
+        </div>
+      </div>
+      <div class="additional-summary summary">
+      </div>
+      <div class="additional-summary postfix">
+      </div>
+    </div>
+    <table id="results-table">
+      <thead id="results-table-head">
+        <tr>
+          <th class="sortable" data-column-type="result">Result</th>
+          <th class="sortable" data-column-type="testId">Test</th>
+          <th class="sortable" data-column-type="duration">Duration</th>
+          <th>Links</th>
+        </tr>
+      </thead>
+    </table>
+  <footer>
+    <div id="data-container" data-jsonblob="{&#34;environment&#34;: {&#34;Python&#34;: &#34;3.13.16&#34;, &#34;Platform&#34;: &#34;Windows-11-10.0.26200-SP0&#34;, &#34;Packages&#34;: {&#34;pytest&#34;: &#34;9.1.1&#34;, &#34;pluggy&#34;: &#34;1.6.0&#34;}, &#34;Plugins&#34;: {&#34;html&#34;: &#34;4.2.0&#34;, &#34;metadata&#34;: &#34;3.1.1&#34;, &#34;playwright&#34;: &#34;0.10.0&#34;, &#34;xdist&#34;: &#34;3.8.0&#34;}}, &#34;tests&#34;: {&#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_financial_boundaries[chromium-0-0]&#34;: [{&#34;extras&#34;: [{&#34;name&#34;: &#34;Trace&#34;, &#34;format_type&#34;: &#34;url&#34;, &#34;content&#34;: &#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-financial-boundaries-chromium-0-0/trace.zip&#34;, &#34;mime_type&#34;: null, &#34;extension&#34;: null}], &#34;result&#34;: &#34;Failed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_financial_boundaries[chromium-0-0]&#34;, &#34;duration&#34;: &#34;00:00:58&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Failed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_financial_boundaries[chromium-0-0]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:00:58&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;a target=\&#34;_blank\&#34; href=\&#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-financial-boundaries-chromium-0-0/trace.zip\&#34; class=\&#34;col-links__extra url\&#34;&gt;Trace&lt;/a&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;pages\\transactionPage.py:759: in submit_modal\n    expect(self.page.get_by_text(&amp;quot;Transaction updated successfully&amp;quot; if is_edit else &amp;quot;Transaction created successfully&amp;quot;, exact=True)).to_be_visible(timeout=30000)\nE   AssertionError: Locator expected to be visible\nE   Actual value: None\nE   Error: element(s) not found \nE   Call log:\nE     - Expect &amp;quot;to_be_visible&amp;quot; get_by_text(&amp;quot;Transaction created successfully&amp;quot;, exact=True) with timeout 30000ms\nE     - waiting for get_by_text(&amp;quot;Transaction created successfully&amp;quot;, exact=True)\nE   \nE   Aria snapshot:\nE   - complementary:\nE     - img &amp;quot;SENTINEL&amp;quot;\nE     - text: SENTINEL\nE     - button &amp;quot;\uf323&amp;quot;\nE     - list:\nE       - listitem:\nE         - link &amp;quot;\uf80a Home&amp;quot;:\nE           - /url: /nolimit/app/home\nE       - listitem:\nE         - link &amp;quot;\uf200 Dashboard&amp;quot;:\nE           - /url: /nolimit/app/dashboard\nE       - listitem:\nE         - link &amp;quot;\uf65e Onboarding&amp;quot;:\nE           - /url: /nolimit/app/onboarding\nE       - listitem:\nE         - link &amp;quot;\uf0c0 Profiles&amp;quot;:\nE           - /url: /nolimit/app/profiles\nE       - listitem:\nE         - link &amp;quot;\uf56c Forms&amp;quot;:\nE           - /url: /nolimit/app/property-agent-forms\nE       - listitem:\nE         - link &amp;quot;\uf362 Transactions&amp;quot;:\nE           - /url: /nolimit/app/transaction-activities\nE       - listitem:\nE         - link &amp;quot;\uf57d Screening&amp;quot;:\nE           - /url: /nolimit/app/screening\nE       - listitem:\nE         - button &amp;quot;\uf013 Settings \uf078&amp;quot;\nE     - paragraph: Powered by NorthLark\nE   - navigation:\nE     - button &amp;quot;\uf234&amp;quot;\nE     - button &amp;quot;\uf0f3 99+&amp;quot;\nE     - button &amp;quot;\uf185&amp;quot;\nE     - button &amp;quot;\uf1ab&amp;quot;\nE     - heading &amp;quot;OW&amp;quot; [level=4]\nE     - heading &amp;quot;Oshadha Weerakon&amp;quot; [level=6]\nE     - paragraph: oshadha@northlark.com\nE     - button &amp;quot;\uf2f5&amp;quot;\nE   - main:\nE     - heading &amp;quot;Real Estate Transactions&amp;quot; [level=1]\nE     - paragraph: Log and review property sales, leases, deposits, and commissions.\nE     - textbox &amp;quot;Search by ID, property, type, status\u2026&amp;quot;\nE     - button &amp;quot;\uf002&amp;quot;\nE     - textbox &amp;quot;Start Date&amp;quot;\nE     - img &amp;quot;swap-right&amp;quot;\nE     - textbox &amp;quot;End Date&amp;quot;\nE     - img &amp;quot;calendar&amp;quot;\nE     - button &amp;quot;\uf067 Add Transaction&amp;quot;\nE     - button &amp;quot;\uf33d Export&amp;quot;\nE     - table:\nE       - rowgroup:\nE         - row &amp;quot;Transaction ID Property Address Buyer Name(s) Vendor / Seller Payment Contract Sale Value Date&amp;quot;:\nE           - columnheader &amp;quot;Transaction ID&amp;quot;\nE           - columnheader &amp;quot;Property Address&amp;quot;\nE           - columnheader &amp;quot;Buyer Name(s)&amp;quot;\nE           - columnheader &amp;quot;Vendor / Seller&amp;quot;\nE           - columnheader &amp;quot;Payment&amp;quot;\nE           - columnheader &amp;quot;Contract Sale Value&amp;quot;\nE           - columnheader &amp;quot;Date&amp;quot;\nE           - columnheader\nE       - rowgroup:\nE         - row &amp;quot;TR-00213 dasnushshsh Commercial \uf007 haskd dasnjk \uf007 herst Bank Transfer AUD 0.00 22-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00213&amp;quot;\nE           - cell &amp;quot;dasnushshsh Commercial&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;\uf007 herst&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 0.00&amp;quot;\nE           - cell &amp;quot;22-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00212 QA-TRANSACTIONS-DA5D739B8E16 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 100.00 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00212&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-DA5D739B8E16 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 100.00&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00211 QA-TRANSACTIONS-824393D9109B Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 100.00 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00211&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-824393D9109B Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 100.00&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00210 QA-TRANSACTIONS-E5E37A145733 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 0.01 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00210&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-E5E37A145733 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 0.01&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00209 QA-TRANSACTIONS-A42A455E2CCE Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 100.55 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00209&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-A42A455E2CCE Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 100.55&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00208 QA-TRANSACTIONS-1C65D64226B0 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 250,000.00 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00208&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-1C65D64226B0 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 250,000.00&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00207 QA-TRANSACTIONS-4E87265FFBF8 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 250,000.00 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00207&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-4E87265FFBF8 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 250,000.00&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00206 QA-TRANSACTIONS-34805C0D55E9 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 250,000.00 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00206&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-34805C0D55E9 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 250,000.00&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00205 QA-TRANSACTIONS-BFFDF37D9324 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 123,456.78 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00205&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-BFFDF37D9324 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 123,456.78&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE         - row &amp;quot;TR-00204 QA-TRANSACTIONS-C3A4A1E18227 Residential \uf007 jhsD dsa \uf007 haskd dasnjk Bank Transfer AUD 250,000.00 29-11-2026 \uf304&amp;quot;:\nE           - cell &amp;quot;TR-00204&amp;quot;\nE           - cell &amp;quot;QA-TRANSACTIONS-C3A4A1E18227 Residential&amp;quot;\nE           - cell &amp;quot;\uf007 jhsD dsa&amp;quot;\nE           - cell &amp;quot;\uf007 haskd dasnjk&amp;quot;\nE           - cell &amp;quot;Bank Transfer&amp;quot;\nE           - cell &amp;quot;AUD 250,000.00&amp;quot;\nE           - cell &amp;quot;29-11-2026&amp;quot;\nE           - cell &amp;quot;\uf304&amp;quot;:\nE             - button &amp;quot;\uf304&amp;quot;\nE     - list:\nE       - listitem &amp;quot;Previous Page&amp;quot;:\nE         - button &amp;quot;left&amp;quot; [disabled]:\nE           - img &amp;quot;left&amp;quot;\nE       - listitem &amp;quot;1&amp;quot;\nE       - listitem &amp;quot;2&amp;quot;\nE       - listitem &amp;quot;3&amp;quot;\nE       - listitem &amp;quot;4&amp;quot;\nE       - listitem &amp;quot;5&amp;quot;\nE       - listitem &amp;quot;Next 5 Pages&amp;quot;:\nE         - img &amp;quot;double-right&amp;quot;\nE         - text: \u2022\u2022\u2022\nE       - listitem &amp;quot;22&amp;quot;\nE       - listitem &amp;quot;Next Page&amp;quot;:\nE         - button &amp;quot;right&amp;quot;:\nE           - img &amp;quot;right&amp;quot;\nE     - button &amp;quot;\uf057&amp;quot;\nE     - heading &amp;quot;Add Transaction&amp;quot; [level=6]\nE     - paragraph: Connected Party Details\nE     - text: Select Vendor/Sellers haskd dasnjk\nE     - combobox\nE     - text: Select Buyers jhsD dsa\nE     - combobox\nE     - text: Seller Buyer Legal Name Client ID Role jhsD dsa SENTINELE7CE963CAACEA23 Buyer\nE     - paragraph: Transaction Details\nE     - text: Property Address *\nE     - combobox\nE     - text: QA-TRANSACTIONS-E736C7B59149 Property Type *\nE     - combobox\nE     - text: Residential Payment Method *\nE     - combobox\nE     - text: Bank Transfer Currency *\nE     - combobox\nE     - text: AUD \u2013 Australian Dollar Contract Sale Value\nE     - spinbutton &amp;quot;0.00&amp;quot;: &amp;quot;0&amp;quot;\nE     - text: Deposit Amount\nE     - spinbutton &amp;quot;0.00&amp;quot;: &amp;quot;0&amp;quot;\nE     - text: Date *\nE     - textbox &amp;quot;Select date and time&amp;quot;: 29-11-2026\nE     - img &amp;quot;calendar&amp;quot;\nE     - button &amp;quot;close-circle&amp;quot;:\nE       - img &amp;quot;close-circle&amp;quot;\nE     - paragraph: Supporting Document (if any)\nE     - button &amp;quot;\uf067 Add Document&amp;quot;\nE     - button &amp;quot;Choose File&amp;quot;\nE     - text: \uf342\nE     - paragraph: PDF, PNG, JPG or JPEG (max. 10MB)\nE     - button &amp;quot;Add Transaction&amp;quot;\nE     - button &amp;quot;Cancel&amp;quot;\n\nThe above exception was the direct cause of the following exception:\ntests\\ui\\test_transaction_page.py:1808: in test_positive_financial_boundaries\n    created = v.create_disposable_transaction(_qa_address(), sale_value=sale, deposit=deposit)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\npages\\transactionPage.py:1258: in create_disposable_transaction\n    self.submit_modal()\npages\\transactionPage.py:782: in submit_modal\n    raise AssertionError(\nE   AssertionError: Transaction submission did not close modal. {&amp;#x27;validation_errors&amp;#x27;: [], &amp;#x27;invalid_fields&amp;#x27;: 0, &amp;#x27;write_responses&amp;#x27;: [(400, &amp;#x27;https://sentinel-austrac-qa-be.northlark.com/api/v1/transactions&amp;#x27;), (204, &amp;#x27;https://sentinel-austrac-qa.northlark.com/cdn-cgi/rum?&amp;#x27;), (200, &amp;#x27;https://m.stripe.com/6&amp;#x27;)], &amp;#x27;modal_text&amp;#x27;: &amp;#x27;Add Transaction\\n\\nCONNECTED PARTY DETAILS\\n\\nSelect Vendor/Sellers\\nhaskd dasnjk\\nSelect Buyers\\njhsD dsa\\nSeller\\nBuyer\\nLegal Name\\nClient ID\\nRole\\njhsD dsa\\nSENTINELE7CE963CAACEA23\\nBuyer\\n\\nTRANSACTION DETAILS\\n\\nProperty Address\\nQA-TRANSACTIONS-E736C7B59149\\nProperty Type\\nResidential\\nPayment Method\\nBank Transfer\\nCurrency\\nAUD \u2013 Australian Dollar\\nContract Sale Value\\nDeposit Amount\\nDate\\n\\nSUPPORTING DOCUMENT (IF ANY)\\n\\nAdd Document\\n\\nPDF, PNG, JPG or JPEG (max. 10MB)\\n\\nAdd Transaction\\nCancel&amp;#x27;, &amp;#x27;seller_tags&amp;#x27;: [&amp;#x27;haskd dasnjk&amp;#x27;], &amp;#x27;buyer_tags&amp;#x27;: [&amp;#x27;jhsD dsa&amp;#x27;], &amp;#x27;required_values&amp;#x27;: {&amp;#x27;property&amp;#x27;: &amp;#x27;&amp;#x27;, &amp;#x27;propertyType&amp;#x27;: &amp;#x27;Residential&amp;#x27;, &amp;#x27;paymentMethod&amp;#x27;: &amp;#x27;Bank Transfer&amp;#x27;, &amp;#x27;currency&amp;#x27;: &amp;#x27;AUD \u2013 Australian Dollar&amp;#x27;, &amp;#x27;date&amp;#x27;: &amp;#x27;29-11-2026&amp;#x27;}}\n&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_financial_boundaries[chromium--]&#34;: [{&#34;extras&#34;: [], &#34;result&#34;: &#34;Passed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_financial_boundaries[chromium--]&#34;, &#34;duration&#34;: &#34;00:00:22&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Passed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_financial_boundaries[chromium--]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:00:22&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;No log output captured.&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_negative_same_client_both_roles[chromium-seller-buyer]&#34;: [{&#34;extras&#34;: [], &#34;result&#34;: &#34;Passed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_negative_same_client_both_roles[chromium-seller-buyer]&#34;, &#34;duration&#34;: &#34;00:00:21&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Passed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_negative_same_client_both_roles[chromium-seller-buyer]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:00:21&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;No log output captured.&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_negative_same_client_both_roles[chromium-buyer-seller]&#34;: [{&#34;extras&#34;: [], &#34;result&#34;: &#34;Passed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_negative_same_client_both_roles[chromium-buyer-seller]&#34;, &#34;duration&#34;: &#34;00:00:22&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Passed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_negative_same_client_both_roles[chromium-buyer-seller]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:00:22&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;No log output captured.&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-png-image/png]&#34;: [{&#34;extras&#34;: [{&#34;name&#34;: &#34;Trace&#34;, &#34;format_type&#34;: &#34;url&#34;, &#34;content&#34;: &#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-png-image-png/trace.zip&#34;, &#34;mime_type&#34;: null, &#34;extension&#34;: null}], &#34;result&#34;: &#34;Failed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-png-image/png]&#34;, &#34;duration&#34;: &#34;00:01:23&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Failed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-png-image/png]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:01:23&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;a target=\&#34;_blank\&#34; href=\&#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-png-image-png/trace.zip\&#34; class=\&#34;col-links__extra url\&#34;&gt;Trace&lt;/a&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;tests\\ui\\test_transaction_page.py:1933: in test_positive_document_upload_and_delete\n    with v.page.expect_response(lambda r: r.request.method in (&amp;quot;DELETE&amp;quot;, &amp;quot;POST&amp;quot;, &amp;quot;PUT&amp;quot;, &amp;quot;PATCH&amp;quot;) and &amp;quot;/api/v1/documents/&amp;quot; in urlsplit(r.url).path and not urlsplit(r.url).path.endswith(&amp;quot;/upload&amp;quot;), timeout=30000) as deletion:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n.venv\\Lib\\site-packages\\playwright\\_impl\\_sync_base.py:82: in __exit__\n    self._event.value\n.venv\\Lib\\site-packages\\playwright\\_impl\\_sync_base.py:56: in value\n    raise exception\nE   playwright._impl._errors.TimeoutError: Timeout 30000ms exceeded while waiting for event &amp;quot;response&amp;quot;\n&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-jpg-image/jpeg]&#34;: [{&#34;extras&#34;: [{&#34;name&#34;: &#34;Trace&#34;, &#34;format_type&#34;: &#34;url&#34;, &#34;content&#34;: &#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-jpg-image-jpeg/trace.zip&#34;, &#34;mime_type&#34;: null, &#34;extension&#34;: null}], &#34;result&#34;: &#34;Failed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-jpg-image/jpeg]&#34;, &#34;duration&#34;: &#34;00:00:59&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Failed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-jpg-image/jpeg]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:00:59&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;a target=\&#34;_blank\&#34; href=\&#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-jpg-image-jpeg/trace.zip\&#34; class=\&#34;col-links__extra url\&#34;&gt;Trace&lt;/a&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;tests\\ui\\test_transaction_page.py:1933: in test_positive_document_upload_and_delete\n    with v.page.expect_response(lambda r: r.request.method in (&amp;quot;DELETE&amp;quot;, &amp;quot;POST&amp;quot;, &amp;quot;PUT&amp;quot;, &amp;quot;PATCH&amp;quot;) and &amp;quot;/api/v1/documents/&amp;quot; in urlsplit(r.url).path and not urlsplit(r.url).path.endswith(&amp;quot;/upload&amp;quot;), timeout=30000) as deletion:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n.venv\\Lib\\site-packages\\playwright\\_impl\\_sync_base.py:82: in __exit__\n    self._event.value\n.venv\\Lib\\site-packages\\playwright\\_impl\\_sync_base.py:56: in value\n    raise exception\nE   playwright._impl._errors.TimeoutError: Timeout 30000ms exceeded while waiting for event &amp;quot;response&amp;quot;\n&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-jpeg-image/jpeg]&#34;: [{&#34;extras&#34;: [{&#34;name&#34;: &#34;Trace&#34;, &#34;format_type&#34;: &#34;url&#34;, &#34;content&#34;: &#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-jpeg-image-jpeg/trace.zip&#34;, &#34;mime_type&#34;: null, &#34;extension&#34;: null}], &#34;result&#34;: &#34;Failed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-jpeg-image/jpeg]&#34;, &#34;duration&#34;: &#34;00:00:54&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Failed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-jpeg-image/jpeg]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:00:54&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;a target=\&#34;_blank\&#34; href=\&#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-jpeg-image-jpeg/trace.zip\&#34; class=\&#34;col-links__extra url\&#34;&gt;Trace&lt;/a&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;tests\\ui\\test_transaction_page.py:1933: in test_positive_document_upload_and_delete\n    with v.page.expect_response(lambda r: r.request.method in (&amp;quot;DELETE&amp;quot;, &amp;quot;POST&amp;quot;, &amp;quot;PUT&amp;quot;, &amp;quot;PATCH&amp;quot;) and &amp;quot;/api/v1/documents/&amp;quot; in urlsplit(r.url).path and not urlsplit(r.url).path.endswith(&amp;quot;/upload&amp;quot;), timeout=30000) as deletion:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n.venv\\Lib\\site-packages\\playwright\\_impl\\_sync_base.py:82: in __exit__\n    self._event.value\n.venv\\Lib\\site-packages\\playwright\\_impl\\_sync_base.py:56: in value\n    raise exception\nE   playwright._impl._errors.TimeoutError: Timeout 30000ms exceeded while waiting for event &amp;quot;response&amp;quot;\n&#34;}], &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-pdf-application/pdf]&#34;: [{&#34;extras&#34;: [{&#34;name&#34;: &#34;Trace&#34;, &#34;format_type&#34;: &#34;url&#34;, &#34;content&#34;: &#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-pdf-application-pdf/trace.zip&#34;, &#34;mime_type&#34;: null, &#34;extension&#34;: null}], &#34;result&#34;: &#34;Failed&#34;, &#34;testId&#34;: &#34;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-pdf-application/pdf]&#34;, &#34;duration&#34;: &#34;00:01:05&#34;, &#34;resultsTableRow&#34;: [&#34;&lt;td class=\&#34;col-result\&#34;&gt;Failed&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-testId\&#34;&gt;tests/ui/test_transaction_page.py::TestTransactionConfirmedRules::test_positive_document_upload_and_delete[chromium-pdf-application/pdf]&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-duration\&#34;&gt;00:01:05&lt;/td&gt;&#34;, &#34;&lt;td class=\&#34;col-links\&#34;&gt;&lt;a target=\&#34;_blank\&#34; href=\&#34;test-results/tests-ui-test-transaction-page-py-testtransactionconfirmedrules-test-positive-document-upload-and-delete-chromium-pdf-application-pdf/trace.zip\&#34; class=\&#34;col-links__extra url\&#34;&gt;Trace&lt;/a&gt;&lt;/td&gt;&#34;], &#34;log&#34;: &#34;tests\\ui\\test_transaction_page.py:1924: in test_positive_document_upload_and_delete\n    assert response.status == 201, f&amp;quot;Upload rejected: HTTP {response.status}&amp;quot;\nE   AssertionError: Upload rejected: HTTP 400\nE   assert 400 == 201\nE    +  where 400 = &amp;lt;Response url=&amp;#x27;https://sentinel-austrac-qa-be.northlark.com/api/v1/documents/upload&amp;#x27; request=&amp;lt;Request url=&amp;#x27;https://sentinel-austrac-qa-be.northlark.com/api/v1/documents/upload&amp;#x27; method=&amp;#x27;POST&amp;#x27;&amp;gt;&amp;gt;.status\n&#34;}]}, &#34;renderCollapsed&#34;: [&#34;passed&#34;], &#34;initialSort&#34;: &#34;result&#34;, &#34;title&#34;: &#34;transactions_retest_v3.html&#34;}"></div>
+    <script>
+      (function(){function r(e,n,t){function o(i,f){if(!n[i]){if(!e[i]){var c="function"==typeof require&&require;if(!f&&c)return c(i,!0);if(u)return u(i,!0);var a=new Error("Cannot find module '"+i+"'");throw a.code="MODULE_NOT_FOUND",a}var p=n[i]={exports:{}};e[i][0].call(p.exports,function(r){var n=e[i][1][r];return o(n||r)},p,p.exports,r,e,n,t)}return n[i].exports}for(var u="function"==typeof require&&require,i=0;i<t.length;i++)o(t[i]);return o}return r})()({1:[function(require,module,exports){
+const { getCollapsedCategory, setCollapsedIds } = require('./storage.js')
+
+class DataManager {
+    setManager(data) {
+        const collapsedCategories = [...getCollapsedCategory(data.renderCollapsed)]
+        const collapsedIds = []
+        const tests = Object.values(data.tests).flat().map((test, index) => {
+            const collapsed = collapsedCategories.includes(test.result.toLowerCase())
+            const id = `test_${index}`
+            if (collapsed) {
+                collapsedIds.push(id)
+            }
+            return {
+                ...test,
+                id,
+                collapsed,
+            }
+        })
+        const dataBlob = { ...data, tests }
+        this.data = { ...dataBlob }
+        this.renderData = { ...dataBlob }
+        setCollapsedIds(collapsedIds)
+    }
+
+    get allData() {
+        return { ...this.data }
+    }
+
+    resetRender() {
+        this.renderData = { ...this.data }
+    }
+
+    setRender(data) {
+        this.renderData.tests = [...data]
+    }
+
+    toggleCollapsedItem(id) {
+        this.renderData.tests = this.renderData.tests.map((test) =>
+            test.id === id ? { ...test, collapsed: !test.collapsed } : test,
+        )
+    }
+
+    set allCollapsed(collapsed) {
+        this.renderData = { ...this.renderData, tests: [...this.renderData.tests.map((test) => (
+            { ...test, collapsed }
+        ))] }
+    }
+
+    get testSubset() {
+        return [...this.renderData.tests]
+    }
+
+    get environment() {
+        return this.renderData.environment
+    }
+
+    get initialSort() {
+        return this.data.initialSort
+    }
+}
+
+module.exports = {
+    manager: new DataManager(),
+}
+
+},{"./storage.js":8}],2:[function(require,module,exports){
+const mediaViewer = require('./mediaviewer.js')
+const templateEnvRow = document.getElementById('template_environment_row')
+const templateResult = document.getElementById('template_results-table__tbody')
+
+function htmlToElements(html) {
+    const temp = document.createElement('template')
+    temp.innerHTML = html
+    return temp.content.childNodes
+}
+
+const find = (selector, elem) => {
+    if (!elem) {
+        elem = document
+    }
+    return elem.querySelector(selector)
+}
+
+const findAll = (selector, elem) => {
+    if (!elem) {
+        elem = document
+    }
+    return [...elem.querySelectorAll(selector)]
+}
+
+const dom = {
+    getStaticRow: (key, value) => {
+        const envRow = templateEnvRow.content.cloneNode(true)
+        const isObj = typeof value === 'object' && value !== null
+        const values = isObj ? Object.keys(value).map((k) => `${k}: ${value[k]}`) : null
+
+        const valuesElement = htmlToElements(
+            values ? `<ul>${values.map((val) => `<li>${val}</li>`).join('')}<ul>` : `<div>${value}</div>`)[0]
+        const td = findAll('td', envRow)
+        td[0].textContent = key
+        td[1].appendChild(valuesElement)
+
+        return envRow
+    },
+    getResultTBody: ({ testId, id, log, extras, resultsTableRow, tableHtml, result, collapsed }) => {
+        const resultBody = templateResult.content.cloneNode(true)
+        resultBody.querySelector('tbody').classList.add(result.toLowerCase())
+        resultBody.querySelector('tbody').id = testId
+        resultBody.querySelector('.collapsible').dataset.id = id
+
+        resultsTableRow.forEach((html) => {
+            const t = document.createElement('template')
+            t.innerHTML = html
+            resultBody.querySelector('.collapsible').appendChild(t.content)
+        })
+
+        if (log) {
+            // Wrap lines starting with "E" with span.error to color those lines red
+            const wrappedLog = log.replace(/^E.*$/gm, (match) => `<span class="error">${match}</span>`)
+            resultBody.querySelector('.log').innerHTML = wrappedLog
+        } else {
+            resultBody.querySelector('.log').remove()
+        }
+
+        if (collapsed) {
+            resultBody.querySelector('.collapsible > .col-result')?.classList.add('collapsed')
+            resultBody.querySelector('.extras-row').classList.add('hidden')
+        } else {
+            resultBody.querySelector('.collapsible > .col-result')?.classList.remove('collapsed')
+        }
+
+        const media = []
+        extras?.forEach(({ name, format_type, content }) => {
+            if (['image', 'video'].includes(format_type)) {
+                media.push({ path: content, name, format_type })
+            }
+
+            if (format_type === 'html') {
+                resultBody.querySelector('.extraHTML').insertAdjacentHTML('beforeend', `<div>${content}</div>`)
+            }
+        })
+        mediaViewer.setup(resultBody, media)
+
+        // Add custom html from the pytest_html_results_table_html hook
+        tableHtml?.forEach((item) => {
+            resultBody.querySelector('td[class="extra"]').insertAdjacentHTML('beforeend', item)
+        })
+
+        return resultBody
+    },
+}
+
+module.exports = {
+    dom,
+    htmlToElements,
+    find,
+    findAll,
+}
+
+},{"./mediaviewer.js":6}],3:[function(require,module,exports){
+const { manager } = require('./datamanager.js')
+const { doSort } = require('./sort.js')
+const storageModule = require('./storage.js')
+
+const getFilteredSubSet = (filter) =>
+    manager.allData.tests.filter(({ result }) => filter.includes(result.toLowerCase()))
+
+const doInitFilter = () => {
+    const currentFilter = storageModule.getVisible()
+    const filteredSubset = getFilteredSubSet(currentFilter)
+    manager.setRender(filteredSubset)
+}
+
+const doFilter = (type, show) => {
+    if (show) {
+        storageModule.showCategory(type)
+    } else {
+        storageModule.hideCategory(type)
+    }
+
+    const currentFilter = storageModule.getVisible()
+    const filteredSubset = getFilteredSubSet(currentFilter)
+    manager.setRender(filteredSubset)
+
+    const sortColumn = storageModule.getSort()
+    doSort(sortColumn, true)
+}
+
+module.exports = {
+    doFilter,
+    doInitFilter,
+}
+
+},{"./datamanager.js":1,"./sort.js":7,"./storage.js":8}],4:[function(require,module,exports){
+const { redraw, bindEvents, renderStatic } = require('./main.js')
+const { doInitFilter } = require('./filter.js')
+const { doInitSort } = require('./sort.js')
+const { manager } = require('./datamanager.js')
+const data = JSON.parse(document.getElementById('data-container').dataset.jsonblob)
+
+function init() {
+    manager.setManager(data)
+    doInitFilter()
+    doInitSort()
+    renderStatic()
+    redraw()
+    bindEvents()
+}
+
+init()
+
+},{"./datamanager.js":1,"./filter.js":3,"./main.js":5,"./sort.js":7}],5:[function(require,module,exports){
+const { dom, find, findAll } = require('./dom.js')
+const { manager } = require('./datamanager.js')
+const { doSort } = require('./sort.js')
+const { doFilter } = require('./filter.js')
+const {
+    getVisible,
+    getCollapsedIds,
+    setCollapsedIds,
+    getSort,
+    getSortDirection,
+    possibleFilters,
+} = require('./storage.js')
+
+const removeChildren = (node) => {
+    while (node.firstChild) {
+        node.removeChild(node.firstChild)
+    }
+}
+
+const renderStatic = () => {
+    const renderEnvironmentTable = () => {
+        const environment = manager.environment
+        const rows = Object.keys(environment).map((key) => dom.getStaticRow(key, environment[key]))
+        const table = document.getElementById('environment')
+        removeChildren(table)
+        rows.forEach((row) => table.appendChild(row))
+    }
+    renderEnvironmentTable()
+}
+
+const addItemToggleListener = (elem) => {
+    elem.addEventListener('click', ({ target }) => {
+        const id = target.parentElement.dataset.id
+        manager.toggleCollapsedItem(id)
+
+        const collapsedIds = getCollapsedIds()
+        if (collapsedIds.includes(id)) {
+            const updated = collapsedIds.filter((item) => item !== id)
+            setCollapsedIds(updated)
+        } else {
+            collapsedIds.push(id)
+            setCollapsedIds(collapsedIds)
+        }
+        redraw()
+    })
+}
+
+const renderContent = (tests) => {
+    const sortAttr = getSort(manager.initialSort)
+    const sortAsc = JSON.parse(getSortDirection())
+    const rows = tests.map(dom.getResultTBody)
+    const table = document.getElementById('results-table')
+    const tableHeader = document.getElementById('results-table-head')
+
+    const newTable = document.createElement('table')
+    newTable.id = 'results-table'
+
+    // remove all sorting classes and set the relevant
+    findAll('.sortable', tableHeader).forEach((elem) => elem.classList.remove('asc', 'desc'))
+    tableHeader.querySelector(`.sortable[data-column-type="${sortAttr}"]`)?.classList.add(sortAsc ? 'desc' : 'asc')
+    newTable.appendChild(tableHeader)
+
+    if (!rows.length) {
+        const emptyTable = document.getElementById('template_results-table__body--empty').content.cloneNode(true)
+        newTable.appendChild(emptyTable)
+    } else {
+        rows.forEach((row) => {
+            if (!!row) {
+                findAll('.collapsible td:not(.col-links', row).forEach(addItemToggleListener)
+                find('.logexpander', row).addEventListener('click',
+                    (evt) => evt.target.parentNode.classList.toggle('expanded'),
+                )
+                newTable.appendChild(row)
+            }
+        })
+    }
+
+    table.replaceWith(newTable)
+}
+
+const renderDerived = () => {
+    const currentFilter = getVisible()
+    possibleFilters.forEach((result) => {
+        const input = document.querySelector(`input[data-test-result="${result}"]`)
+        input.checked = currentFilter.includes(result)
+    })
+}
+
+const bindEvents = () => {
+    const filterColumn = (evt) => {
+        const { target: element } = evt
+        const { testResult } = element.dataset
+
+        doFilter(testResult, element.checked)
+        const collapsedIds = getCollapsedIds()
+        const updated = manager.renderData.tests.map((test) => {
+            return {
+                ...test,
+                collapsed: collapsedIds.includes(test.id),
+            }
+        })
+        manager.setRender(updated)
+        redraw()
+    }
+
+    const header = document.getElementById('environment-header')
+    header.addEventListener('click', () => {
+        const table = document.getElementById('environment')
+        table.classList.toggle('hidden')
+        header.classList.toggle('collapsed')
+    })
+
+    findAll('input[name="filter_checkbox"]').forEach((elem) => {
+        elem.addEventListener('click', filterColumn)
+    })
+
+    findAll('.sortable').forEach((elem) => {
+        elem.addEventListener('click', (evt) => {
+            const { target: element } = evt
+            const { columnType } = element.dataset
+            doSort(columnType)
+            redraw()
+        })
+    })
+
+    document.getElementById('show_all_details').addEventListener('click', () => {
+        manager.allCollapsed = false
+        setCollapsedIds([])
+        redraw()
+    })
+    document.getElementById('hide_all_details').addEventListener('click', () => {
+        manager.allCollapsed = true
+        const allIds = manager.renderData.tests.map((test) => test.id)
+        setCollapsedIds(allIds)
+        redraw()
+    })
+}
+
+const redraw = () => {
+    const { testSubset } = manager
+
+    renderContent(testSubset)
+    renderDerived()
+}
+
+module.exports = {
+    redraw,
+    bindEvents,
+    renderStatic,
+}
+
+},{"./datamanager.js":1,"./dom.js":2,"./filter.js":3,"./sort.js":7,"./storage.js":8}],6:[function(require,module,exports){
+class MediaViewer {
+    constructor(assets) {
+        this.assets = assets
+        this.index = 0
+    }
+
+    nextActive() {
+        this.index = this.index === this.assets.length - 1 ? 0 : this.index + 1
+        return [this.activeFile, this.index]
+    }
+
+    prevActive() {
+        this.index = this.index === 0 ? this.assets.length - 1 : this.index -1
+        return [this.activeFile, this.index]
+    }
+
+    get currentIndex() {
+        return this.index
+    }
+
+    get activeFile() {
+        return this.assets[this.index]
+    }
+}
+
+
+const setup = (resultBody, assets) => {
+    if (!assets.length) {
+        resultBody.querySelector('.media').classList.add('hidden')
+        return
+    }
+
+    const mediaViewer = new MediaViewer(assets)
+    const container = resultBody.querySelector('.media-container')
+    const leftArrow = resultBody.querySelector('.media-container__nav--left')
+    const rightArrow = resultBody.querySelector('.media-container__nav--right')
+    const mediaName = resultBody.querySelector('.media__name')
+    const counter = resultBody.querySelector('.media__counter')
+    const imageEl = resultBody.querySelector('img')
+    const sourceEl = resultBody.querySelector('source')
+    const videoEl = resultBody.querySelector('video')
+
+    const setImg = (media, index) => {
+        if (media?.format_type === 'image') {
+            imageEl.src = media.path
+
+            imageEl.classList.remove('hidden')
+            videoEl.classList.add('hidden')
+        } else if (media?.format_type === 'video') {
+            sourceEl.src = media.path
+
+            videoEl.classList.remove('hidden')
+            imageEl.classList.add('hidden')
+        }
+
+        mediaName.innerText = media?.name
+        counter.innerText = `${index + 1} / ${assets.length}`
+    }
+    setImg(mediaViewer.activeFile, mediaViewer.currentIndex)
+
+    const moveLeft = () => {
+        const [media, index] = mediaViewer.prevActive()
+        setImg(media, index)
+    }
+    const doRight = () => {
+        const [media, index] = mediaViewer.nextActive()
+        setImg(media, index)
+    }
+    const openImg = () => {
+        window.open(mediaViewer.activeFile.path, '_blank')
+    }
+    if (assets.length === 1) {
+        container.classList.add('media-container--fullscreen')
+    } else {
+        leftArrow.addEventListener('click', moveLeft)
+        rightArrow.addEventListener('click', doRight)
+    }
+    imageEl.addEventListener('click', openImg)
+}
+
+module.exports = {
+    setup,
+}
+
+},{}],7:[function(require,module,exports){
+const { manager } = require('./datamanager.js')
+const storageModule = require('./storage.js')
+
+const genericSort = (list, key, ascending, customOrder) => {
+    let sorted
+    if (customOrder) {
+        sorted = list.sort((a, b) => {
+            const aValue = a.result.toLowerCase()
+            const bValue = b.result.toLowerCase()
+
+            const aIndex = customOrder.findIndex((item) => item.toLowerCase() === aValue)
+            const bIndex = customOrder.findIndex((item) => item.toLowerCase() === bValue)
+
+            // Compare the indices to determine the sort order
+            return aIndex - bIndex
+        })
+    } else {
+        sorted = list.sort((a, b) => a[key] === b[key] ? 0 : a[key] > b[key] ? 1 : -1)
+    }
+
+    if (ascending) {
+        sorted.reverse()
+    }
+    return sorted
+}
+
+const durationSort = (list, ascending) => {
+    const parseDuration = (duration) => {
+        if (duration.includes(':')) {
+            // If it's in the format "HH:mm:ss"
+            const [hours, minutes, seconds] = duration.split(':').map(Number)
+            return (hours * 3600 + minutes * 60 + seconds) * 1000
+        } else {
+            // If it's in the format "nnn ms"
+            return parseInt(duration)
+        }
+    }
+    const sorted = list.sort((a, b) => parseDuration(a['duration']) - parseDuration(b['duration']))
+    if (ascending) {
+        sorted.reverse()
+    }
+    return sorted
+}
+
+const doInitSort = () => {
+    const type = storageModule.getSort(manager.initialSort)
+    const ascending = storageModule.getSortDirection()
+    const list = manager.testSubset
+    const initialOrder = ['Error', 'Failed', 'Rerun', 'XFailed', 'XPassed', 'Skipped', 'Passed']
+
+    storageModule.setSort(type)
+    storageModule.setSortDirection(ascending)
+
+    if (type?.toLowerCase() === 'original') {
+        manager.setRender(list)
+    } else {
+        let sortedList
+        switch (type) {
+        case 'duration':
+            sortedList = durationSort(list, ascending)
+            break
+        case 'result':
+            sortedList = genericSort(list, type, ascending, initialOrder)
+            break
+        default:
+            sortedList = genericSort(list, type, ascending)
+            break
+        }
+        manager.setRender(sortedList)
+    }
+}
+
+const doSort = (type, skipDirection) => {
+    const newSortType = storageModule.getSort(manager.initialSort) !== type
+    const currentAsc = storageModule.getSortDirection()
+    let ascending
+    if (skipDirection) {
+        ascending = currentAsc
+    } else {
+        ascending = newSortType ? false : !currentAsc
+    }
+    storageModule.setSort(type)
+    storageModule.setSortDirection(ascending)
+
+    const list = manager.testSubset
+    const sortedList = type === 'duration' ? durationSort(list, ascending) : genericSort(list, type, ascending)
+    manager.setRender(sortedList)
+}
+
+module.exports = {
+    doInitSort,
+    doSort,
+}
+
+},{"./datamanager.js":1,"./storage.js":8}],8:[function(require,module,exports){
+const possibleFilters = [
+    'passed',
+    'skipped',
+    'failed',
+    'error',
+    'xfailed',
+    'xpassed',
+    'rerun',
+]
+
+const getVisible = () => {
+    const url = new URL(window.location.href)
+    const settings = new URLSearchParams(url.search).get('visible')
+    const lower = (item) => {
+        const lowerItem = item.toLowerCase()
+        if (possibleFilters.includes(lowerItem)) {
+            return lowerItem
+        }
+        return null
+    }
+    return settings === null ?
+        possibleFilters :
+        [...new Set(settings?.split(',').map(lower).filter((item) => item))]
+}
+
+const hideCategory = (categoryToHide) => {
+    const url = new URL(window.location.href)
+    const visibleParams = new URLSearchParams(url.search).get('visible')
+    const currentVisible = visibleParams ? visibleParams.split(',') : [...possibleFilters]
+    const settings = [...new Set(currentVisible)].filter((f) => f !== categoryToHide).join(',')
+
+    url.searchParams.set('visible', settings)
+    window.history.pushState({}, null, unescape(url.href))
+}
+
+const showCategory = (categoryToShow) => {
+    if (typeof window === 'undefined') {
+        return
+    }
+    const url = new URL(window.location.href)
+    const currentVisible = new URLSearchParams(url.search).get('visible')?.split(',').filter(Boolean) ||
+        [...possibleFilters]
+    const settings = [...new Set([categoryToShow, ...currentVisible])]
+    const noFilter = possibleFilters.length === settings.length || !settings.length
+
+    noFilter ? url.searchParams.delete('visible') : url.searchParams.set('visible', settings.join(','))
+    window.history.pushState({}, null, unescape(url.href))
+}
+
+const getSort = (initialSort) => {
+    const url = new URL(window.location.href)
+    let sort = new URLSearchParams(url.search).get('sort')
+    if (!sort) {
+        sort = initialSort || 'result'
+    }
+    return sort
+}
+
+const setSort = (type) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set('sort', type)
+    window.history.pushState({}, null, unescape(url.href))
+}
+
+const getCollapsedCategory = (renderCollapsed) => {
+    let categories
+    if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        const collapsedItems = new URLSearchParams(url.search).get('collapsed')
+        switch (true) {
+        case !renderCollapsed && collapsedItems === null:
+            categories = ['passed']
+            break
+        case collapsedItems?.length === 0 || /^["']{2}$/.test(collapsedItems):
+            categories = []
+            break
+        case /^all$/.test(collapsedItems) || collapsedItems === null && /^all$/.test(renderCollapsed):
+            categories = [...possibleFilters]
+            break
+        default:
+            categories = collapsedItems?.split(',').map((item) => item.toLowerCase()) || renderCollapsed
+            break
+        }
+    } else {
+        categories = []
+    }
+    return categories
+}
+
+const getSortDirection = () => JSON.parse(sessionStorage.getItem('sortAsc')) || false
+const setSortDirection = (ascending) => sessionStorage.setItem('sortAsc', ascending)
+
+const getCollapsedIds = () => JSON.parse(sessionStorage.getItem('collapsedIds')) || []
+const setCollapsedIds = (list) => sessionStorage.setItem('collapsedIds', JSON.stringify(list))
+
+module.exports = {
+    getVisible,
+    hideCategory,
+    showCategory,
+    getCollapsedIds,
+    setCollapsedIds,
+    getSort,
+    setSort,
+    getSortDirection,
+    setSortDirection,
+    getCollapsedCategory,
+    possibleFilters,
+}
+
+},{}]},{},[4]);
+    </script>
+  </footer>
+  </body>
+</html>

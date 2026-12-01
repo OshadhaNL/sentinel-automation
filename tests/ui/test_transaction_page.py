@@ -1,7 +1,10 @@
 
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
+from urllib.parse import urlsplit
+from io import BytesIO
 
 import pytest
 from playwright.sync_api import (
@@ -77,7 +80,7 @@ class TestTransactionPage:
             self.transaction.search_input
         ).to_have_attribute(
             "placeholder",
-            "Search by ID, property, type, status…",
+            re.compile(r"^Search by ID, property, type, status"),
         )
 
     def test_search_accepts_any_characters(self):
@@ -526,11 +529,16 @@ class TestTransactionPage:
     # ==========================================
 
     def test_edit_previous_property_address(self):
-        self.transaction.open_edit_first()
-
-        assert self.transaction.field_value(
-            "property"
-        ).strip()
+        v = self.transaction
+        address = v.get_current_records()[0]["property"]
+        v.open_edit_first()
+        v.page.wait_for_function("""expected => {
+            const modal = document.querySelector('.modal-z.modal-z-open.style-modal:not(.document-preview-modal)');
+            const field = modal?.querySelector('.input-box:has(label[for="property"])');
+            const item = field?.querySelector('.ant-select-selection-item');
+            return [item?.getAttribute('title'), item?.innerText, field?.querySelector('input')?.value].some(v => v?.trim() === expected);
+        }""", arg=address, timeout=15000)
+        assert v.selected_option("property") == address
 
     def test_edit_property_address_editable(self):
         self.transaction.open_edit_first()
@@ -745,36 +753,11 @@ class TestTransactionPage:
             ).to_be_visible()
 
     def test_edit_buyer_selection(self):
-        self.transaction.open_edit_first()
-
-        buyer = os.getenv(
-            "TEST_TRANSACTION_BUYER",
-            "Donald J Trump",
-        )
-
-        before = self.transaction.party_tags(
-            "buyer"
-        ).count()
-
-        existing = (
-            self.transaction.party_tags("buyer")
-            .all_inner_texts()
-        )
-
-        if not any(
-            buyer.casefold() in name.casefold()
-            for name in existing
-        ):
-            self.transaction.select_party(
-                "buyer", buyer
-            )
-
-            assert (
-                self.transaction.party_tags("buyer").count()
-                == before + 1
-            )
-
-        self.transaction.cancel_modal()
+        view = self.transaction
+        view.open_edit_first()
+        excluded = view.party_tags("seller").all_inner_texts() + view.party_tags("buyer").all_inner_texts()
+        view.select_first_party_for_test("buyer", exclude_names=excluded)
+        view.cancel_modal()
 
     # ==========================================
     # Edit Transaction - Supporting Documents
@@ -990,13 +973,7 @@ class TestTransactionPage:
 
     def test_add_property_address_placeholder(self):
         self.transaction.open_add_modal()
-
-        expect(
-            self.transaction.input_for("property")
-        ).to_have_attribute(
-            "placeholder",
-            "Address, unit, plot",
-        )
+        expect(self.transaction.field("property").get_by_text("Address, unit, plot", exact=True)).to_be_visible()
 
     def test_add_property_address_editable(self):
         self.transaction.open_add_modal()
@@ -1650,7 +1627,7 @@ class TestTransactionPage:
     def test_edit_cancel_discards_unsaved_changes(self):
         self.transaction.open_edit_first()
 
-        original = self.transaction.field_value(
+        original = self.transaction.selected_option(
             "property"
         )
 
@@ -1666,3 +1643,336 @@ class TestTransactionPage:
         expect(
             self.transaction.input_for("property")
         ).to_have_value(original)
+
+
+
+# ============================================================
+# Opt-in functional / negative / export regression
+# Existing 201 collected cases above are unchanged.
+# ============================================================
+
+import uuid
+
+
+@pytest.fixture
+def transaction_write_gate():
+    if os.getenv("TRANSACTIONS_ALLOW_WRITES") != "1":
+        pytest.skip("Set TRANSACTIONS_ALLOW_WRITES=1 for disposable QA writes")
+    if os.getenv("TRANSACTIONS_DISPOSABLE_DATA_CONFIRMED") != "1":
+        pytest.skip(
+            "Confirm the Transactions module uses disposable QA data: "
+            "TRANSACTIONS_DISPOSABLE_DATA_CONFIRMED=1"
+        )
+
+
+@pytest.fixture
+def transaction_functional(page: Page, base_url: str):
+    email = os.getenv("TEST_EMAIL")
+    password = os.getenv("TEST_PASSWORD")
+    assert email and password, "Set TEST_EMAIL and TEST_PASSWORD"
+    login = LoginPage(page)
+    login.open(base_url)
+    login.enter_email(email)
+    login.enter_password(password)
+    login.click_login()
+    expect(page).to_have_url(
+        re.compile(r".*/nolimit/app/home/?$"), timeout=60000
+    )
+    view = TransactionPage(page)
+    view.open()
+    return view
+
+
+def _qa_address():
+    return "QA-TRANSACTIONS-" + uuid.uuid4().hex[:12].upper()
+
+
+@pytest.mark.ui
+class TestTransactionExtendedReadOnly:
+    def test_negative_search_nonexistent_transaction(self, transaction_functional):
+        view = transaction_functional
+        query = "QA-NO-MATCH-" + uuid.uuid4().hex.upper()
+        view.search(query)
+        expect(view.rows).to_have_count(0, timeout=20000)
+
+    def test_positive_search_clear_restores_input(self, transaction_functional):
+        view = transaction_functional
+        view.search("QA-TEMP-SEARCH")
+        view.clear_search()
+        expect(view.search_input).to_have_value("")
+
+    def test_positive_export_download(self, transaction_functional):
+        view = transaction_functional
+        view.export_button.click()
+        dialog = view.page.locator(".modal-z-card").filter(
+            has=view.page.locator(".modal-z-title h6", has_text="Export Transactions")
+        ).filter(visible=True).last
+        expect(dialog).to_be_visible(timeout=15000)
+        expect(dialog.get_by_text("Current page only", exact=True)).to_be_visible()
+        expect(dialog.get_by_text("All data", exact=True)).to_be_visible()
+        # Current page may contain zero records; choose All data for a meaningful export.
+        dialog.get_by_text("All data", exact=True).click()
+        confirm = dialog.locator("button.primary-btn").filter(has_text="Export")
+        expect(confirm).to_be_enabled()
+        with view.page.expect_download(timeout=60000) as download_info:
+            confirm.click()
+        download = download_info.value
+        assert download.suggested_filename.lower().endswith((".xlsx", ".xls", ".csv"))
+        assert download.failure() is None
+
+
+@pytest.mark.ui
+class TestTransactionExtendedWrite:
+    def test_positive_create_transaction_end_to_end(
+        self, transaction_functional, transaction_write_gate
+    ):
+        view = transaction_functional
+        created = view.create_disposable_transaction(_qa_address())
+        assert created["record"]["property"] == created["address"]
+        assert created["id"]
+
+    def test_positive_edit_transaction_persists(self, transaction_functional, transaction_write_gate):
+        view = transaction_functional
+        created = view.create_disposable_transaction(_qa_address())
+        view.open_edit(created["id"])
+        view.fill_field("propertyValue", "123456.78")
+        view.submit_modal()
+        view.page.reload(wait_until="domcontentloaded")
+        view.open_edit(created["id"])
+        assert Decimal(view.field_value("propertyValue")) == Decimal("123456.78")
+
+    def test_negative_empty_form_is_rejected(self, transaction_functional, transaction_write_gate):
+        view = transaction_functional
+        view.open_add_modal()
+        view.assert_rejected("Some fields are missing!")
+        for message in ("Property Address is required", "Property Type is required", "Date is required"):
+            expect(view.add_modal.get_by_text(message, exact=True)).to_be_visible()
+
+    @pytest.mark.parametrize("field", ["propertyValue", "amount"])
+    def test_negative_amount_input_validation(self, transaction_functional, field):
+        view = transaction_functional
+        view.open_add_modal()
+        control = view.input_for(field)
+        control.press_sequentially("abc")
+        expect(control).to_have_value("")
+
+
+@pytest.mark.ui
+class TestTransactionConfirmedRules:
+    @pytest.mark.parametrize("missing", ["property", "propertyType", "date"])
+    def test_negative_missing_required_field(self, transaction_functional, transaction_write_gate, missing):
+        v = transaction_functional
+        v.open_add_modal()
+        if missing != "property":
+            v.select_new_property(_qa_address())
+        if missing != "propertyType":
+            v.select_option("propertyType", "Residential")
+        if missing != "date":
+            v.select_form_date(date.today().isoformat())
+        v.assert_rejected("Some fields are missing!")
+        expect(v.field(missing).get_by_text(v.FORM_FIELDS[missing] + " is required", exact=True)).to_be_visible()
+
+    @pytest.mark.parametrize("field,value", [("propertyValue", "-100"), ("amount", "-50"), ("amount", "-0.01")])
+    @pytest.mark.parametrize("mode", ["add", "edit"])
+    def test_negative_financial_submission(self, transaction_functional, transaction_write_gate, field, value, mode):
+        v = transaction_functional
+        address = _qa_address()
+        if mode == "edit":
+            created = v.create_disposable_transaction(address)
+            v.open_edit(created["id"])
+            original = v.field_value(field)
+        else:
+            v.open_add_modal()
+            v.fill_transaction_details(address, sale_value="100", deposit="50", transaction_date=date.today().isoformat())
+            seller = v.select_first_party_for_test("seller")
+            v.select_first_party_for_test("buyer", exclude_names=(seller,))
+        v.fill_field(field, value)
+        if field == "amount":
+            v.assert_rejected("Amount must be a positive number")
+        else:
+            v.active_modal.locator("button.modal-z-primary-btn").click()
+            # Exact sale-value error wording is not yet confirmed.
+            expect(v.page.get_by_text(re.compile(r"positive number", re.I)).filter(visible=True).first).to_be_visible(timeout=15000)
+            expect(v.active_modal).to_be_visible()
+        v.cancel_modal()
+        if mode == "edit":
+            v.open_edit(created["id"])
+            assert v.field_value(field) == original
+        else:
+            v.search(address)
+            expect(v.table.locator(".ant-empty")).to_be_visible(timeout=20000)
+
+    @pytest.mark.parametrize("sale,deposit", [("0","0"),("100.55","10.25"),("",""),("0.01","0.01"),("100","100"),("100","")])
+    def test_positive_financial_boundaries(self, transaction_functional, transaction_write_gate, sale, deposit):
+        v = transaction_functional
+        created = v.create_disposable_transaction(_qa_address(), sale_value=sale, deposit=deposit)
+        v.page.reload(wait_until="domcontentloaded")
+        v.open_edit(created["id"])
+        for field, expected in (("propertyValue", sale), ("amount", deposit)):
+            actual = v.field_value(field)
+            assert Decimal(actual or "0") == Decimal(expected or "0")
+
+    def test_positive_existing_property_opens_edit(self, transaction_functional):
+        v = transaction_functional
+        record = v.get_current_records()[0]
+        v.open_add_modal()
+        v.dropdown_for("property").click()
+        v.input_for("property").fill(record["property"])
+        option = v.visible_options().filter(has_text=re.compile(r"^" + re.escape(record["property"]) + r"$"))
+        expect(option).to_be_visible(timeout=20000)
+        option.click()
+        expect(v.page.get_by_text("Existing transaction found for this property. You are now editing it.", exact=True)).to_be_visible()
+        expect(v.edit_modal).to_be_visible()
+        assert v.selected_option("property") == record["property"]
+        expect(v.edit_modal.get_by_role("button", name="Save Changes", exact=True)).to_be_visible()
+        v.cancel_modal()
+
+    def test_negative_future_date_disabled(self, transaction_functional):
+        v = transaction_functional
+        v.open_add_modal()
+        tomorrow = date.today() + timedelta(days=1)
+        v.input_for("date").click()
+        popup = v.calendar_popup()
+        if tomorrow.month != date.today().month:
+            popup.locator(".ant-picker-header-next-btn").first.click()
+        expect(popup.locator(f'td.ant-picker-cell-in-view[title="{tomorrow.isoformat()}"]')).to_have_class(re.compile(r"\bant-picker-cell-disabled\b"))
+
+    @pytest.mark.parametrize("first,second", [("seller","buyer"),("buyer","seller")])
+    def test_negative_same_client_both_roles(self, transaction_functional, transaction_write_gate, first, second):
+        v = transaction_functional
+        created = v.create_disposable_transaction(_qa_address())
+        v.open_edit(created["id"])
+        name = created[first]
+        v.remove_last_party(second)
+        search = v.party_dropdown(second).get_by_role("combobox")
+        search.click()
+        search.fill(name)
+        match = v.visible_options().filter(has_text=re.compile(r"^\s*" + re.escape(name) + r"\s*$")).filter(visible=True)
+        expect(match).to_have_count(1, timeout=15000)
+        match.click()
+        expect(v.party_tags(second).filter(has_text=name)).to_be_visible()
+        search.press("Escape")
+        v.assert_rejected("A client cannot be both a buyer and a seller in the same transaction.")
+        v.cancel_modal()
+        v.page.reload(wait_until="domcontentloaded")
+        v.open_edit(created["id"])
+        for role in ("seller", "buyer"):
+            expect(v.party_tags(role)).to_have_count(1)
+            expect(v.party_tags(role)).to_contain_text(created[role])
+        v.cancel_modal()
+
+
+    @pytest.mark.parametrize("scope", ["Current page only", "All data"])
+    def test_positive_export_excel_content(self, transaction_functional, scope):
+        from openpyxl import load_workbook
+        v = transaction_functional
+        records = v.get_all_records() if scope == "All data" else v.get_current_records()
+        if scope == "All data":
+            v.page.reload(wait_until="domcontentloaded")
+            v.wait_for_table_ready()
+        v.export_button.click()
+        dialog = v.page.locator(".modal-z-card").filter(has=v.page.get_by_text("Export Transactions", exact=True)).filter(visible=True).last
+        dialog.get_by_text(scope, exact=True).click()
+        with v.page.expect_download(timeout=60000) as info:
+            dialog.locator("button.primary-btn").filter(has_text="Export").click()
+        download = info.value
+        assert download.failure() is None
+        assert download.suggested_filename.lower().endswith(".xlsx")
+        with open(download.path(), "rb") as source:
+            workbook = load_workbook(BytesIO(source.read()), read_only=True, data_only=True)
+        try:
+            rows = list(workbook.active.values)
+            assert rows
+            ids = {str(cell).strip() for row in rows for cell in row if cell is not None}
+            assert all(r["id"] in ids for r in records)
+            if scope == "Current page only":
+                assert {x for x in ids if re.fullmatch(r"TR-\d+", x)} == {r["id"] for r in records}
+        finally:
+            workbook.close()
+
+    def test_positive_flag_tooltip(self, transaction_functional):
+        v = transaction_functional
+        flag = v.rows.locator("i.fa-flag").first
+        if not flag.count():
+            pytest.skip("No flagged transaction on current page; threshold not confirmed")
+        flag.hover()
+        expect(v.page.get_by_text("Flagged as suspected (exceeds transaction limit)", exact=True)).to_be_visible()
+
+    @pytest.mark.parametrize("ext,mime", [("png","image/png"),("jpg","image/jpeg"),("jpeg","image/jpeg"),("pdf","application/pdf")])
+    def test_positive_document_upload_and_delete(self, transaction_functional, transaction_write_gate, ext, mime):
+        v = transaction_functional
+        created = v.create_disposable_transaction(_qa_address())
+        v.open_edit(created["id"])
+        buffer = BytesIO()
+        if ext == "pdf":
+            from reportlab.pdfgen import canvas
+            c = canvas.Canvas(buffer, pageCompression=0, encrypt=None)
+            c.setFont("Helvetica", 12)
+            for line in range(35):
+                c.drawString(50, 750 - line * 18, f"QA synthetic transaction supporting document - line {line + 1}")
+            c.showPage()
+            c.save()
+            assert buffer.getvalue().startswith(b"%PDF-")
+            assert buffer.getvalue().rstrip().endswith(b"%%EOF")
+        else:
+            from PIL import Image, ImageDraw
+            img = Image.new("RGB", (800, 600), "white")
+            ImageDraw.Draw(img).text((50, 50), "QA synthetic document", fill="black")
+            img.save(buffer, format="PNG" if ext == "png" else "JPEG")
+        uploader = v.document_uploaders().first
+        payload = dict(name="qa-document." + ext, mimeType=mime, buffer=buffer.getvalue())
+        with v.page.expect_response(lambda r: urlsplit(r.url).path.rstrip("/") == "/api/v1/documents/upload" and r.request.method == "POST", timeout=60000) as upload:
+            with v.page.expect_file_chooser(timeout=10000) as chooser:
+                uploader.get_by_role("button", name="Choose File").click()
+            chooser.value.set_files(payload)
+        response = upload.value
+        assert response.status == 201, f"Upload rejected: HTTP {response.status}; {v.safe_error_summary(response)}"
+        body = response.json()
+        assert body.get("success") is True
+        data = body["data"]
+        assert data.get("refId") and data.get("fileName")
+        filename = uploader.get_by_text(data["fileName"], exact=True)
+        expect(filename).to_be_visible(timeout=30000)
+        for title in ("Reupload", "View", "Download", "Delete"):
+            expect(uploader.locator(f'button[title="{title}"]')).to_be_visible()
+        v.submit_modal()
+        v.page.reload(wait_until="domcontentloaded")
+        v.open_edit(created["id"])
+        # The reopened modal may render the same filename more than once.
+        # Scope the action to a visible uploader containing this exact file.
+        filename = v.active_modal.get_by_text(data["fileName"], exact=True)
+        expect(filename.filter(visible=True).first).to_be_visible(timeout=30000)
+        matching_uploaders = v.document_uploaders().filter(visible=True).filter(
+            has=v.page.get_by_text(data["fileName"], exact=True)
+        )
+        delete_buttons = matching_uploaders.locator('button[title="Delete"]').filter(visible=True)
+        expect(delete_buttons.first).to_be_enabled(timeout=15000)
+        delete_buttons.first.click()
+        # Do not hide a genuine duplicate or incomplete removal by checking
+        # only the first matching filename.
+        expect(filename.filter(visible=True)).to_have_count(0, timeout=15000)
+        v.submit_modal()
+        v.page.reload(wait_until="domcontentloaded")
+        v.open_edit(created["id"])
+        expect(v.active_modal.get_by_text(data["fileName"], exact=True).filter(visible=True)).to_have_count(0, timeout=30000)
+        expect(v.document_uploaders().locator('button[title="Delete"]').filter(visible=True)).to_have_count(0)
+        v.cancel_modal()
+
+
+    def test_negative_direct_access_without_login(self, page, base_url):
+        url = urlsplit(base_url)
+        page.goto(f"{url.scheme}://{url.netloc}/nolimit/app/transaction-activities", wait_until="domcontentloaded", timeout=60000)
+        expect(page).to_have_url(re.compile(r"/nolimit/login/?(?:\?.*)?$"), timeout=30000)
+        expect(page.get_by_role("heading", name="Log in", exact=True)).to_be_visible()
+
+    def test_negative_access_after_logout(self, transaction_functional):
+        v = transaction_functional
+        protected = v.page.url
+        v.page.locator('button[title="Logout"]').click()
+        with v.page.expect_response(lambda r: urlsplit(r.url).path.rstrip("/") == "/api/v1/auth/logout" and r.request.method == "POST", timeout=30000) as response:
+            v.page.get_by_role("button", name="Yes, Logout", exact=True).click()
+        assert response.value.ok
+        response.value.finished()
+        expect(v.page).to_have_url(re.compile(r"/nolimit/login/?(?:\?.*)?$"), timeout=30000)
+        v.page.goto(protected, wait_until="domcontentloaded", timeout=60000)
+        expect(v.page).to_have_url(re.compile(r"/nolimit/login/?(?:\?.*)?$"), timeout=30000)

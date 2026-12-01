@@ -63,7 +63,7 @@ class TransactionPage:
         )
 
         self.search_input = page.locator(
-            'input[placeholder="Search by ID, property, type, status…"]'
+            'input[placeholder^="Search by ID, property, type, status"]'
         )
         self.search_button = page.locator("button.search-btn")
         self.search_icon = self.search_button.locator("i.fa-search")
@@ -155,15 +155,30 @@ class TransactionPage:
         )
 
     def require_party_enabled(self, role):
+        """Wait for asynchronous Ant Design option loading, without bypassing disabled UI."""
         dropdown = self.party_dropdown(role)
         expect(dropdown).to_be_visible(timeout=15000)
-
-        if dropdown.locator(
-            'input.ant-select-selection-search-input'
-        ).is_disabled():
-            pytest.skip(
-                f"{role.title()} selection is disabled by the QA application"
+        try:
+            expect(dropdown).not_to_have_class(
+                re.compile(r"\bant-select-loading\b"), timeout=45000
             )
+            expect(dropdown).not_to_have_class(
+                re.compile(r"\bant-select-disabled\b"), timeout=15000
+            )
+            expect(dropdown.locator("input.ant-select-selection-search-input")).to_be_enabled(
+                timeout=15000
+            )
+        except AssertionError as exc:
+            details = {
+                "role": role,
+                "html": dropdown.evaluate("el => el.outerHTML")[:1500],
+                "modal": self.active_modal.inner_text()[:1200],
+                "url": self.page.url,
+            }
+            raise AssertionError(
+                f"{role} selection unavailable after waiting for async loading. "
+                f"Diagnostics: {details!r}"
+            ) from exc
 
     # --------------------------------------------------
     # Search
@@ -237,9 +252,8 @@ class TransactionPage:
             )
 
             if cell.count() and cell.first.is_visible():
-                cell.first.locator(
-                    ".ant-picker-cell-inner"
-                ).click(force=True)
+                expect(cell.first).not_to_have_class(re.compile(r"\bant-picker-cell-disabled\b"))
+                cell.first.click()
                 return
 
             year_button = popup.locator(
@@ -295,10 +309,19 @@ class TransactionPage:
             'input[placeholder="Select date and time"]'
         )
 
-        control.click()
-        self.select_calendar_date(iso_date)
-
-        expect(control).not_to_have_value("")
+        expected = date.fromisoformat(iso_date).strftime("%d-%m-%Y")
+        for attempt in range(2):
+            if control.input_value() == expected:
+                return
+            if not self.calendar_popup().is_visible():
+                control.click()
+            self.select_calendar_date(iso_date)
+            try:
+                expect(control).to_have_value(expected, timeout=5000)
+                return
+            except AssertionError:
+                if attempt == 1:
+                    raise
 
     # --------------------------------------------------
     # Table
@@ -719,20 +742,59 @@ class TransactionPage:
             timeout=10000
         )
 
+    @staticmethod
+    def safe_error_summary(response):
+        try:
+            body = response.json()
+            if isinstance(body, dict):
+                return {key: str(body[key])[:500] for key in ("statusCode", "message", "translateKey", "error") if key in body}
+        except Exception:
+            pass
+        return {"status": response.status, "message": "No readable JSON error"}
+
     def submit_modal(self):
+        """Submit and report actual validation / network failures if the modal stays open."""
         modal = self.active_modal
-
-        expect(
-            modal.locator(
-                "button.modal-z-primary-btn"
-            )
-        ).to_be_enabled()
-
-        modal.locator(
-            "button.modal-z-primary-btn"
-        ).click()
-
-        expect(modal).to_be_hidden(timeout=30000)
+        button = modal.locator("button.modal-z-primary-btn")
+        expect(button).to_be_enabled(timeout=15000)
+        responses = []
+        def capture(response):
+            if response.request.method in ("POST", "PUT", "PATCH"):
+                responses.append(response)
+        self.page.on("response", capture)
+        try:
+            is_edit = self.edit_modal.is_visible()
+            button.click()
+            try:
+                expect(self.page.get_by_text("Transaction updated successfully" if is_edit else "Transaction created successfully", exact=True)).to_be_visible(timeout=30000)
+                expect(modal).to_be_hidden(timeout=30000)
+            except AssertionError as exc:
+                if not modal.is_visible():
+                    raise AssertionError(f"Modal closed without expected success message; responses={[(r.status, r.url) for r in responses]!r}") from exc
+                errors = self.form_errors()
+                details = {
+                    "validation_errors": errors,
+                    "invalid_fields": modal.locator(
+                        "[aria-invalid='true'], .ant-form-item-has-error"
+                    ).count(),
+                    "write_responses": [(r.status, r.url) for r in responses],
+                    "transaction_error_bodies": [self.safe_error_summary(r) for r in responses if r.status >= 400 and "/api/v1/transactions" in r.url],
+                    "modal_text": modal.inner_text()[:1500],
+                    "seller_tags": self.party_tags("seller").all_inner_texts(),
+                    "buyer_tags": self.party_tags("buyer").all_inner_texts(),
+                    "required_values": {
+                        "property": self.field_value("property"),
+                        "propertyType": self.selected_option("propertyType"),
+                        "paymentMethod": self.selected_option("paymentMethod"),
+                        "currency": self.selected_option("currency"),
+                        "date": modal.locator('input[placeholder="Select date and time"]').input_value(),
+                    },
+                }
+                raise AssertionError(
+                    f"Transaction submission did not close modal. {details!r}"
+                ) from exc
+        finally:
+            self.page.remove_listener("response", capture)
 
     # --------------------------------------------------
     # Form fields
@@ -865,16 +927,12 @@ class TransactionPage:
 
     def selected_option(self, field_id):
         dropdown = self.dropdown_for(field_id)
-        selected = dropdown.locator(
-            ".ant-select-selection-item"
-        )
-
+        selected = dropdown.locator(".ant-select-selection-item")
         if selected.count():
-            return selected.first.inner_text().strip()
-
-        return dropdown.locator(
-            ".ant-select-selector"
-        ).inner_text().strip()
+            return (selected.first.get_attribute("title") or selected.first.inner_text()).strip()
+        if field_id == "property":
+            return self.input_for(field_id).input_value().strip()
+        return dropdown.locator(".ant-select-selector").inner_text().strip()
 
     def fill_transaction_details(
         self,
@@ -886,7 +944,7 @@ class TransactionPage:
         deposit=None,
         transaction_date=None,
     ):
-        self.fill_field("property", address)
+        self.select_new_property(address)
         self.select_option("propertyType", property_type)
         self.select_option("paymentMethod", payment_method)
         self.select_currency(currency)
@@ -1135,3 +1193,98 @@ class TransactionPage:
         )
 
         self.cancel_modal()
+
+
+
+    # Extended transaction helpers
+    def form_errors(self):
+        return [s.strip() for s in self.active_modal.locator(
+            '.ant-form-item-explain-error, .ant-form-item-explain, '
+            '[role="alert"], .err-meg, .war-meg'
+        ).all_text_contents() if s.strip()]
+
+    def select_first_party_for_test(self, role, exclude_names=()):
+        self.require_party_enabled(role)
+        dropdown = self.party_dropdown(role)
+        tags = self.party_tags(role)
+        before = tags.count()
+        excluded = {n.strip().casefold() for n in exclude_names}
+        excluded.update(n.strip().casefold() for n in tags.all_inner_texts())
+        search = dropdown.get_by_role("combobox")
+        search.click()
+        options = self.visible_options().filter(visible=True)
+        expect(options.first).to_be_visible(timeout=20000)
+        candidates = options.evaluate_all("""els => els.filter(e =>
+            !e.classList.contains('ant-select-item-option-disabled') &&
+            !e.classList.contains('ant-select-item-option-selected') &&
+            e.getAttribute('aria-selected') !== 'true').map(e =>
+            (e.getAttribute('title') || e.innerText).trim())""")
+        name = next((n for n in candidates if n and n.casefold() not in excluded), None)
+        assert name, f"No distinct {role} candidate: {candidates!r}"
+        search.fill(name)
+        option = self.visible_options().filter(has_text=re.compile(r"^\s*" + re.escape(name) + r"\s*$")).filter(visible=True)
+        expect(option).to_have_count(1, timeout=15000)
+        expect(option).not_to_have_class(re.compile(r"ant-select-item-option-(disabled|selected)"))
+        option.click()
+        expect(tags).to_have_count(before + 1, timeout=15000)
+        expect(tags.filter(has_text=name)).to_be_visible(timeout=15000)
+        search.press("Escape")
+        self.verify_party_details_for_test(role, name)
+        return name
+
+    def verify_party_details_for_test(self, role, name):
+        """The Seller/Buyer tabs filter the details grid; check each independently."""
+        expected_role = "Seller" if role == "seller" else "Buyer"
+        self.select_party_tab(expected_role)
+        matching = self.active_modal.locator(".grid.grid-cols-3.border-t").filter(
+            has_text=name
+        )
+        expect(matching.first).to_be_visible(timeout=15000)
+        values = matching.first.locator("span.p-3").all_inner_texts()
+        assert len(values) >= 3 and values[2].strip() == expected_role, (
+            f"Selected {role} {name!r} is not shown with role {expected_role}: "
+            f"{values!r}"
+        )
+
+    def select_valid_form_date_for_test(self):
+        # Existing calendar selector handles Ant Design dates.
+        selected = date.today().isoformat()
+        self.select_form_date(selected)
+        return selected
+
+    def create_disposable_transaction(self, address, sale_value='250000',
+                                      deposit='25000', currency='AUD'):
+        self.open_add_modal()
+        self.fill_transaction_details(
+            address=address, property_type='Residential',
+            payment_method='Bank Transfer', currency=currency,
+            sale_value=sale_value, deposit=deposit,
+        )
+        chosen_date = self.select_valid_form_date_for_test()
+        seller = self.select_first_party_for_test('seller')
+        buyer = self.select_first_party_for_test('buyer', exclude_names=(seller,))
+        assert seller.casefold() != buyer.casefold(), 'Seller and Buyer must be distinct clients'
+        self.verify_party_details_for_test('seller', seller)
+        self.verify_party_details_for_test('buyer', buyer)
+        self.submit_modal()
+        record = self.find_by_address(address)
+        assert record['id'], 'Created transaction missing ID'
+        return dict(id=record['id'], address=address,
+                    seller=seller, buyer=buyer,
+                    date=chosen_date, record=record)
+
+    def select_new_property(self, address):
+        self.dropdown_for("property").click()
+        self.input_for("property").fill(address)
+        option = self.visible_options().filter(has_text=re.compile(r'^\s*Add ["“]' + re.escape(address) + r'["”]\s*$'))
+        expect(option).to_be_visible(timeout=20000)
+        option.click()
+        expect(self.dropdown_for("property").locator(".ant-select-selection-item")).to_have_text(address)
+
+    def assert_rejected(self, message):
+        modal = self.active_modal
+        modal.locator("button.modal-z-primary-btn").click()
+        expect(self.page.get_by_text(message, exact=True)).to_be_visible(timeout=15000)
+        expect(modal).to_be_visible()
+        expect(self.page.get_by_text("Transaction created successfully", exact=True)).to_be_hidden()
+        expect(self.page.get_by_text("Transaction updated successfully", exact=True)).to_be_hidden()
